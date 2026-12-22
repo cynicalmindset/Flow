@@ -2,6 +2,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 node --check core/extension.js
+/usr/bin/python3 tests/home.py
+/usr/bin/python3 tests/agent.py
 rofi -rasi-validate search/search.rasi
 for script in search/search search/search-rofi core/start packaging/build.sh; do sh -n "$script"; done
 /usr/bin/python3 - <<'PY'

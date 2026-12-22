@@ -2,21 +2,68 @@ import json, os, subprocess, time
 import psutil, dbus, sys, socket
 from pathlib import Path
 
+def pick_buds(objects):
+    candidates = []
+    for path, entry in objects.items():
+        device = entry.get('org.bluez.Device1', {})
+        if not device.get('Connected'):
+            continue
+        name = str(device.get('Alias') or device.get('Name') or 'Earbuds')
+        model = (name + ' ' + str(device.get('Name', ''))).lower()
+        nothing = 'nothing ear' in model or 'cmf buds' in model
+        if not (nothing or 'buds' in model or 'airpods' in model or
+                device.get('Icon') in ('audio-headset', 'audio-headphones') or
+                (int(device.get('Class', 0)) & 0xffc) in (0x404, 0x418)):
+            continue
+        charge = entry.get('org.bluez.Battery1', {}).get('Percentage')
+        candidates.append((nothing, dict(name=name, charge=charge), path, device.get('Address')))
+    return max(candidates, key=lambda item: item[0], default=None)
+
+
+def upower_charge(bus, path, address):
+    service = 'org.freedesktop.UPower'
+    root = bus.get_object(service, '/org/freedesktop/UPower', introspect=False)
+    for key in root.EnumerateDevices(dbus_interface=service, timeout=.5):
+        if 'DisplayDevice' in key:
+            continue
+        obj = bus.get_object(service, key, introspect=False)
+        props = obj.GetAll(service+'.Device', dbus_interface='org.freedesktop.DBus.Properties', timeout=.5)
+        if props.get('NativePath') == path or (address and props.get('Serial') == address):
+            value = props.get('Percentage')
+            if value is not None and 0 <= value <= 100:
+                return round(value)
+
+
 def radio():
     try:
-        tree = dbus.SystemBus().get_object('org.bluez','/',introspect=False)
+        bus = dbus.SystemBus()
+        tree = bus.get_object('org.bluez','/',introspect=False)
         objects = tree.GetManagedObjects(dbus_interface='org.freedesktop.DBus.ObjectManager',timeout=1)
-        devices = []
-        powered = False
-        for entry in objects.values():
-            powered |= bool(entry.get('org.bluez.Adapter1',{}).get('Powered'))
-            device = entry.get('org.bluez.Device1',{})
-            if device.get('Connected'):
-                charge = entry.get('org.bluez.Battery1',{}).get('Percentage')
-                devices.append(str(device.get('Alias','Device')) + (f' {charge}%' if charge is not None else ''))
-        return ' · '.join(devices) or ('On · idle' if powered else 'Off')
-    except Exception:
-        return 'Unavailable'
+    except dbus.DBusException:
+        return dict(bt='Unavailable', earbuds=None)
+    devices = []
+    powered = False
+    for entry in objects.values():
+        powered |= bool(entry.get('org.bluez.Adapter1',{}).get('Powered'))
+        device = entry.get('org.bluez.Device1',{})
+        if device.get('Connected'):
+            charge = entry.get('org.bluez.Battery1',{}).get('Percentage')
+            devices.append(str(device.get('Alias','Device')) + (f' {charge}%' if charge is not None else ''))
+    selected = pick_buds(objects)
+    buds = None
+    if selected:
+        _, buds, path, address = selected
+        if buds['charge'] is None:
+            try:
+                buds['charge'] = upower_charge(bus, path, address)
+            except dbus.DBusException:
+                pass
+    return dict(bt=' · '.join(devices) or ('On · idle' if powered else 'Off'), earbuds=buds)
+
+
+if '--radio' in sys.argv:
+    print(json.dumps(radio()))
+    sys.exit()
 
 def link():
     try:
@@ -109,4 +156,4 @@ print(json.dumps(dict(cpu=psutil.cpu_percent(.12),ram=ram.percent,used=round(ram
     free=round(disk.free/2**30,1),disk=disk.percent,rx=net.bytes_recv,tx=net.bytes_sent,
     temp=f'{temp:.0f}°C' if temp else '—',uptime=int((time.time()-psutil.boot_time())/60),
     time=time.monotonic(),battery=(f'{bat.percent:.0f}%'+(' · AC' if bat.power_plugged else ' · battery')) if bat else 'Unavailable',
-    bt=radio(),network=network,agents=agents(),**extra)))
+    **radio(),network=network,agents=agents(),**extra)))

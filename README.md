@@ -4,7 +4,7 @@ Flow puts an app switcher, clock, battery, focus timer and live jobs at the top 
 
 ![Pip following the pointer, sleeping and waking](assets/pip.gif)
 
-**Version 0.1.0 · Preview build · Target: Linux Mint with Cinnamon 6.6**
+**Version 0.2.0 · Preview build · Target: Linux Mint with Cinnamon 6.6**
 
 | Package | What it installs |
 | --- | --- |
@@ -20,7 +20,7 @@ Download the desired package files into one directory, then open a terminal ther
 ### Flow notch
 
 ```sh
-sudo apt install ./flow-notch_0.1.0_all.deb
+sudo apt install ./flow-notch_0.2.0_all.deb
 flow-notch
 ```
 
@@ -29,7 +29,7 @@ Run the second command **as your normal user from Cinnamon**, or choose **Start 
 ### Optional Flow Search
 
 ```sh
-sudo apt install ./flow-search_0.1.0_all.deb
+sudo apt install ./flow-search_0.2.0_all.deb
 flow-search
 ```
 
@@ -70,16 +70,34 @@ Older desktop shortcuts may still point to the old directory. Use the new applic
 | Click an app icon | Activate or cycle its windows |
 | Hover an app for three seconds | Show sampled CPU share and resident memory including child processes |
 | Scroll the app row | Switch app pages |
+| Click the lock in the expanded top row | Keep Flow open for screenshots. Click again to restore hover behaviour |
 | Click Pip or press Super + K | Open the command palette |
 | Arrow keys, Enter, Escape | Select, run or dismiss a command |
 | Left or right Super alone | Open Search when installed and the shortcut is available |
 | Super + Shift + Z | Open Zed if installed on PATH |
-| Super + Shift + B | Toggle performance mode on supported machines |
-| Click the progress strip | Inspect jobs and page through active work |
+| Click the progress ring after Pip | Inspect jobs and page through active work |
 
 The focused app stays in colour. Inactive icons are grey. The red dot marks the highest combined CPU and memory share among running apps. Shared memory can be counted more than once. Battery information in the compact row currently expects Linux BAT0. The expanded system page uses psutil. Dates, focus streaks and clocks use India Standard Time with AM/PM.
 
+Plugging in your laptop lights up the notch with animated flames and embers, even at full charge. Unplugging turns them off. Flow leaves your system power profile unchanged.
+
 Pip watches the pointer, sleeps after a minute without pointer movement, wakes on movement, bounces on hover and runs during tracked work. A failed wrapped command or a newly detected failed GitHub Actions check triggers a short angry reaction.
+
+![Pip showing Codex working, done and failed](assets/pip-codex.gif)
+
+Pip holds animated dots during local Codex turns, a checkmark for 20 seconds on completion, or a red warning on an explicit failure. Cancellation clears the sign. Flow checks recent Codex session event headers every two seconds, without displaying prompts or replies. It checks the 16 most recently modified session files from the last 30 minutes. A silent or remote session can be missed, and a session interrupted without a closing event may appear busy until it expires. The lock controls hover collapse only and resets when the extension reloads.
+
+### Home calendar and account usage
+
+Hover over Flow to see the monthly activity calendar and three small account rings in its top-right corner. Pick a date to see active hours, developer-tool time and the two most-used apps. Chevrons browse months and Today jumps back. Grey shading indicates recorded activity, with stronger levels at two and six hours. A white date is selected. The streak counts consecutive days with non-idle foreground activity in IST, including yesterday if today has no data yet. This is independent of the focus timer and is not a timesheet. ActivityWatch must already have recorded the period.
+
+Each ring shows the lowest reported remaining percentage, with grey for unavailable data. Hover for a quick reading. Select a ring to see the available windows, remaining amounts and reset times. Sign in through the provider's own CLI. After authentication, return to the ring and press Refresh. With no CLI installed, Open web goes to the provider page instead. Browser sign-in alone does not feed data to Flow.
+
+- **GPT · Codex** uses the Codex CLI account limits interface. If offline it looks for the latest unexpired rate-limit event in local Codex session logs. A saved timestamp distinguishes cached usage. These are Codex limits, not general ChatGPT message caps.
+- **Claude** uses Claude Code. After signing in choose **Start Claude + sync**. This starts a session with a temporary status line. After a response it saves only the supplied five-hour and weekly quota fields in `~/.cache/flow-claude-usage.json`. It does not replace global Claude settings. Limits depend on the plan and client version.
+- **Antigravity** uses `agy usage --json`. The available groups and windows depend on the account and CLI version. API-key sessions may not expose quota information.
+
+Flow requests CLI usage when Home is visible, with a two-minute refresh interval. CLI clients can contact their own providers using existing sessions. Flow does not request passwords, store access tokens or send prompts. An unavailable reading does not mean the limit is exhausted. Account sign-in opens a terminal and requires your participation.
 
 ### Focus, clipboard and shelf
 
@@ -90,9 +108,9 @@ Pip watches the pointer, sleeps after a minute without pointer movement, wakes o
 
 ### Downloads, builds and long jobs
 
-Flow checks Cinnamon window progress and samples local processes approximately every three seconds. It looks for active partial files across directories, known transfer and build commands, and recent home-directory writes by connected processes. Chromium-family browser databases can supply the total for a matching in-progress file. Detection is best effort. Private, sandboxed or short-lived transfers can be missed and other network writes can look like downloads.
+Flow checks Cinnamon window progress and samples local processes approximately every two seconds. It looks for active partial files across directories, known transfer and build commands, and recent home-directory writes by connected processes. Chromium-family browser databases can supply the total for a matching in-progress file. Detection is best effort. Private, sandboxed or short-lived transfers can be missed and other network writes can look like downloads.
 
-A measured percentage fills the bar. A moving segment means the total is unknown. Flow can show elapsed time or transferred bytes instead. For a job that does not expose progress, wrap it explicitly.
+A measured percentage fills the ring to the right of Pip. A spinning arc means the total is unknown. Flow can show elapsed time or transferred bytes instead. For a job that does not expose progress, wrap it explicitly.
 
 ```sh
 flow-job --name "Build" -- make -j4
@@ -149,11 +167,10 @@ Flow runs locally. It reads the current user's process information, open file pa
 | `~/.local/share/flow/focus.json` | Focus duration, end time, streak and last contest alert |
 | `~/.cache/flow-jobs/` | Temporary wrapped-job metadata and failure timestamp |
 | `~/.cache/flow-contests.json` | Last successful public contest schedule |
-| `~/.cache/flow-previous-profile` | Previous power profile for restoration |
 | `$XDG_RUNTIME_DIR/flow-shelf.json` | File shelf references for this login session |
 | `~/.cache/flow-notch.log` | Start Flow activation log under the default cache directory |
 
-LeetCode schedule checks contact LeetCode roughly every 15 minutes while Flow runs. Failed requests retry sooner. Cached data expires after one day. Confirmed contests can trigger a 30-minute desktop reminder. Separate ChatGPT schedules are not part of the package. GitHub features contact GitHub through the user's configured CLI. Performance mode changes the system power profile only on request.
+LeetCode schedule checks contact LeetCode roughly every 15 minutes while Flow runs. Failed requests retry sooner. Cached data expires after one day. Confirmed contests can trigger a 30-minute desktop reminder. Separate ChatGPT schedules are not part of the package. GitHub features contact GitHub through the user's configured CLI.
 
 ## Build from source
 
@@ -172,7 +189,7 @@ sudo apt install nodejs rofi python3-gi python3-dbus gir1.2-gtk-3.0
 ./tests/check.sh
 ```
 
-Tests check syntax, Rofi theme parsing, archive extraction and basic helper behaviour. A live desktop is still required to validate rendering, hotkeys, power profiles, drag and drop, and service connections.
+Tests check syntax, Rofi theme parsing, archive extraction and basic helper behaviour. A live desktop is still required to validate rendering, hotkeys, charger detection, drag and drop, and service connections.
 
 | Source | Contents |
 | --- | --- |

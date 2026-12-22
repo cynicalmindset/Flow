@@ -1,4 +1,4 @@
-.flow-shell { font-family: "Noto Sans"; background-color: #000000; border-radius: 0px 0px 27px 27px; }
+.flow-shell { font-family: "Noto Sans"; background-color: #000000; background-gradient-direction: vertical; background-gradient-start: #100405; background-gradient-end: #000000; border-radius: 0px 0px 27px 27px; }
 .flow-tile, .flow-action, .flow-tab, .flow-selected {
     background-color: #151515;
     border: 1px solid #151515;
@@ -15,14 +15,6 @@
 .flow-selected { background-color: #313131; border-color: #313131; color: #ffffff; }
 .flow-icon { padding: 4px; border-radius: 10px; }
 .flow-icon:hover { background-color: #474747; }
-.flow-boost {
-    background-color: #f5f5f5;
-    color: #181818;
-    border: 1px solid #f5f5f5;
-    border-radius: 12px;
-    font-weight: bold;
-    font-size: 13px;
-}
 .flow-handle { border-radius: 14px; background-color: transparent; }
 .flow-handle:hover { background-color: #242424; }
 .flow-control { background-color: #181818; transition-duration: 150ms; border-radius: 15px; }
@@ -32,8 +24,34 @@
 .flow-tools { background-color: #2a2a2a; }
 .flow-tools:hover { background-color: #424242; }
 
-.flow-start, .flow-boost { background-color: #f5f5f5; color: #101010; }
-.flow-start:hover, .flow-boost:hover { background-color: #d6d6d6; }
+.flow-start { background-color: #f5f5f5; color: #101010; }
+.flow-start:hover { background-color: #d6d6d6; }
 .flow-charge, .flow-charge-low { padding: 4px 6px; color: #f5f5f5; font-size: 14px; font-weight: bold; }
 .flow-charge-low { color: #ff454f; }
 .flow-query { padding: 6px 14px; border-radius: 12px; background-color: #202020; color: white; font-size: 15px; }
+.flow-day { border-radius: 8px; font-size: 12px; font-weight: 600; color: #dedede; }
+.flow-empty { color: #929292; }
+.flow-short { background-color: #303030; }
+.flow-medium { background-color: #505050; color: #ffffff; }
+.flow-long { background-color: #848484; color: #ffffff; }
+.flow-day:hover { background-color: #666666; color: white; }
+.flow-picked, .flow-picked:hover { background-color: #fafafa; color: #101010; }
+.flow-ring { background-color: transparent; color: #e5e5e5; border-radius: 15px; font-size: 10px; font-weight: bold; padding: 0px; }
+.flow-ring:hover { background-color: rgba(255,255,255,0.09); color: white; }
+.flow-ring-hint { background-color: #2b2b2b; color: #fafafa; font-size: 11px; padding: 7px 10px; border-radius: 9px; }
+
+/* External power connected. */
+.flow-powered .flow-control, .flow-powered .flow-tile {
+    background-color: #1d1110;
+    border: 1px solid #492019;
+}
+.flow-powered .flow-control:hover, .flow-powered .flow-tile:hover {
+    background-color: #321712;
+    border-color: #ac4321;
+}
+.flow-powered .flow-start {
+    background-color: #ff7338;
+    border-color: #ffae62;
+    color: #210800;
+}
+.flow-powered .flow-charge { color: #ffbd89; }

@@ -16,6 +16,26 @@ function duration(t) {
     return [Math.floor(t/3600), Math.floor(t/60)%60, t%60].slice(t>=3600?0:1)
         .map(n=>String(n).padStart(2,'0')).join(':');
 }
+function pluggedIn(directory='/sys/class/power_supply') {
+    const Gio=imports.gi.Gio;
+    let entries;
+    try {
+        entries=Gio.File.new_for_path(directory).enumerate_children(
+            'standard::name',Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,null);
+        let entry;
+        while((entry=entries.next_file(null))){
+            const base=directory+'/'+entry.get_name()+'/';
+            const read=key=>imports.byteArray.toString(GLib.file_get_contents(base+key)[1]).trim();
+            try {
+                if(!/^(Mains|USB.*|Wireless)$/.test(read('type')))continue;
+                if(GLib.file_test(base+'scope',GLib.FileTest.EXISTS)&&read('scope')==='Device')continue;
+                if(read('online')==='1')return true;
+            } catch (_) { /* A removable supply may disappear mid-read. */ }
+        }
+    } catch (_) { /* No readable power supplies. */ }
+    finally { if(entries)entries.close(null); }
+    return false;
+}
 function batterySummary() {
     const read=name=>imports.byteArray.toString(
         GLib.file_get_contents('/sys/class/power_supply/BAT0/'+name)[1]).trim();
@@ -131,21 +151,250 @@ function drawPip(cr,mood,frame,lookX=0,lookY=0) {
     for(const x of [2,6])pixel(x+glance,2+breathe+lookY*.5+(blink ? .5 : 0),1,eyes);
 }
 
+function drawEscape(cr,f) {
+    // The bottom of the closed notch is 36 pixels below the row origin.
+    const ease=(a,b)=>{let t=Math.max(0,Math.min(1,(f-a)/(b-a)));return t*t*(3-2*t);};
+    const swing=Math.sin((f-24)*.46);
+    const hang=ease(21,28)-ease(49,61);
+    const x=28+Math.round(4*swing*hang);
+    const y=14+Math.round(12*ease(7,16)+22*ease(19,25)+4*hang-
+        22*ease(50,59)-12*ease(59,66)-6*Math.sin(Math.PI*ease(59,69)));
+    const block=(a,b,w,h)=>{cr.rectangle(a,b,w,h);cr.fill();};
+    if(f>=17&&f<58){
+        for(const side of [-1,1]){
+            const hand=28+side*10;
+            for(const outline of [true,false]){
+                const ink=outline?0:.96;
+                cr.setSourceRGB(ink,ink,ink);
+                cr.setLineWidth(outline?4:2);
+                cr.moveTo(hand,35);cr.lineTo(x+side*7,y);cr.stroke();
+                block(hand-(outline?4:3),outline?32:33,outline?8:6,outline?6:4);
+            }
+        }
+    }
+    if(y>26){
+        cr.setSourceRGBA(0,0,0,.88);
+        block(x-10,y-7,20,13);block(x-8,y-8,16,14);
+        for(const side of [-1,1]){
+            const kick=Math.round(2*side*swing);
+            block(x+side*5-3,y+4,6,7+kick);
+            cr.setSourceRGB(.95,.95,.95);block(x+side*5-2,y+5,4,5+kick);
+            cr.setSourceRGBA(0,0,0,.88);
+        }
+    }
+    cr.save();
+    cr.translate(x-9,y-9);cr.scale(2,2);
+    drawPip(cr,y>26?'wake':f>=66?'hello':'idle',Math.floor(f/2),f<6?-1:0,1);
+    cr.restore();
+    if(f>=24&&f<32){
+        cr.setSourceRGB(1,1,1);
+        block(x+13,y-13,2,6);block(x+13,y-5,2,2);
+    }
+}
+
+function drawBuds(cr,charge) {
+    cr.setSourceRGB(.16,.16,.17);
+    cr.rectangle(0,7,1,14);cr.fill();
+    cr.setLineWidth(1.5);
+    cr.arc(18,14,9,0,2*Math.PI);cr.stroke();
+    cr.setSourceRGB(.94,.94,.94);
+    if(charge!=null){
+        cr.arc(18,14,9,-Math.PI/2,Math.PI*(charge/50-.5));cr.stroke();
+    }
+    for(const side of [-1,1]){
+        cr.arc(18+side*3,12,2.1,0,2*Math.PI);cr.fill();
+        cr.rectangle(17+side*4,12,2,6);cr.fill();
+    }
+}
+
+function paintQuotaRing(cr,left) {
+    const tau=Math.PI*2;
+    cr.setLineWidth(2);
+    cr.setLineCap(1);
+    cr.setSourceRGB(.25,.25,.25);
+    cr.arc(13,13,11,0,tau);cr.stroke();
+    if(left==null)return;
+    if(left<=10)cr.setSourceRGB(1,.32,.32);
+    else cr.setSourceRGB(.94,.94,.94);
+    cr.arc(13,13,11,-Math.PI/2,-Math.PI/2+tau*Math.max(.01,Math.min(1,left/100)));
+    cr.stroke();
+}
+
+function paintProgress(cr,percent,now) {
+    const circle=Math.PI*2;
+    const start=-Math.PI/2+(percent==null?(now%1400)/1400*circle:0);
+    cr.setLineCap(1);
+    cr.setLineWidth(2.5);
+    cr.setSourceRGB(.22,.21,.21);
+    cr.arc(14,14,10.5,0,circle);cr.stroke();
+    cr.setSourceRGB(.96,.96,.96);
+    const fraction=percent==null ? .29:Math.max(0,Math.min(100,percent))/100;
+    if(fraction>0){cr.arc(14,14,10.5,start,start+fraction*circle);cr.stroke();}
+    cr.setLineWidth(1.5);
+    cr.moveTo(14,9.5);cr.lineTo(14,18);cr.stroke();
+    cr.moveTo(10.5,14.5);cr.lineTo(14,18);cr.lineTo(17.5,14.5);cr.stroke();
+}
+
+function pipBoard(cr,status,frame) {
+    const rect=(x,y,w,h)=>{cr.rectangle(x,y,w,h);cr.fill();};
+    const y=status==='working' && frame%8<4?6:7;
+    cr.setSourceRGB(.96,.96,.96);
+    rect(18,14,7,2);
+    rect(24,y+1,21,13);rect(25,y,19,15);
+    cr.setSourceRGB(.08,.08,.08);
+    rect(26,y+2,17,11);
+    cr.setSourceRGB(1,1,1);
+    if(status==='working'){
+        for(let i=0;i<3;i++)rect(28+5*i,y+(Math.floor(frame/2)%3===i?4:7),3,3);
+    } else if(status==='done'){
+        for(const [x,h] of [[29,7],[31,9],[33,9],[35,7],[37,5],[39,3]])rect(x,y+h,2,2);
+    } else {
+        cr.setSourceRGB(1,.27,.31);
+        rect(33,y+3,3,5);rect(33,y+9,3,2);
+    }
+}
+
+// Keep the fire behind the UI and clip it to the two lower corners.
+function paintFlames(c,w,h,time) {
+    const Cairo=imports.cairo, tau=Math.PI*2, t=time*tau/4;
+    const expanded=Math.min(1,Math.max(0,(h-44)/210));
+    const wave=(phase,rate)=>Math.sin(phase+t*rate);
+    const radius=Math.min(27,h);
+    c.save();
+    c.moveTo(0,0);c.lineTo(w,0);
+    c.arc(w-radius,h-radius,radius,0,Math.PI/2);
+    c.arc(radius,h-radius,radius,Math.PI/2,Math.PI);
+    c.closePath();c.clip();
+    const heat=new Cairo.LinearGradient(0,0,0,h);
+    heat.addColorStopRGB(0,.19,.028,.018);
+    heat.addColorStopRGB(.4,.052,.009,.008);
+    heat.addColorStopRGB(.78,.09,.01,.004);
+    heat.addColorStopRGB(1,.44,.044,.008);
+    c.setSource(heat);c.paint();
+    for(const side of [0,w]){
+        const halo=new Cairo.RadialGradient(side,h,1,side,h,65+expanded*165+7*wave(side,3));
+        halo.addColorStopRGBA(0,1,.19,.02,.9);
+        halo.addColorStopRGBA(.52,.86,.04,.005,.36);
+        halo.addColorStopRGBA(1,.8,0,0,0);
+        c.setSource(halo);c.paint();
+    }
+    // Overlapping curved tongues with different phases, heights and cores.
+    for(let layer=0;layer<3;layer++){
+        const step=[16,12,9][layer];
+        const fire=new Cairo.LinearGradient(0,h,0,h-26-expanded*35);
+        fire.addColorStopRGBA(0,1,[.07,.23,.71][layer],[.01,.01,.14][layer],.96);
+        fire.addColorStopRGBA(.34,1,[.02,.09,.34][layer],.008,.83);
+        fire.addColorStopRGBA(1,.96,.04,0,.25);
+        c.setSource(fire);
+        for(let i=-1;i*step<w+step;i++){
+            const phase=i*2.399+layer*1.3;
+            const x=i*step+3*wave(phase,2);
+            const edge=Math.exp(-Math.min(x,w-x)/(28+expanded*19));
+            const rise=(.76+.24*wave(phase,3)+.16*wave(phase*3,5));
+            const size=(11+expanded*7+edge*(35+expanded*126))*rise*[1,.66,.35][layer];
+            const lean=step*(.43*wave(phase,2)+.28*wave(phase*2,4));
+            const y=h+1;
+            c.moveTo(x-step,y);
+            c.curveTo(x-step*.6,y-size*.47,x+lean+step*.17,y-size*.45,x+lean,y-size);
+            c.curveTo(x+lean+step*.13,y-size*.65,x+step*1.2,y-size*.37,x+step,y);
+            c.closePath();
+        }
+        c.fill();
+    }
+    for(let i=0;i<36;i++){
+        const age=(time*(1+i%3)/4+i*.618034)%1;
+        const x=(i*97.91+w*.07)%w+4*wave(i,2);
+        const y=h-age*(28+expanded*94)-3;
+        c.setSourceRGBA(1,.4+.38*(i%2),.11,(1-age)*.85);
+        c.rectangle(x,y,1.3,1.6+i%3);c.fill();
+    }
+    c.restore();
+}
+
 class Flow {
+    setPluggedIn(on) {
+        if(this.onExternalPower===on)return;
+        this.onExternalPower=on;
+        this.fire.visible=on;
+        this.root.style_class=on?'flow-shell flow-powered':'flow-shell';
+        if(on)this.fire.queue_repaint();
+    }
+
+    buildLock() {
+        this.pinned=false;
+        const icon=new St.DrawingArea();
+        icon.set_size(18*this.s,18*this.s);
+        icon.connect('repaint',actor=>{
+            const c=actor.get_context();
+            try {
+                const [w,h]=actor.get_surface_size();
+                c.scale(w/18,h/18);
+                const ink=this.pinned?0.05:0.8;
+                c.setSourceRGB(ink,ink,ink);
+                c.setLineWidth(1.7);
+                c.setLineCap(1);
+                c.moveTo(5.5,8);c.lineTo(5.5,6);
+                c.arc(9,6,3.5,Math.PI,2*Math.PI);
+                if(this.pinned)c.lineTo(12.5,8);
+                c.stroke();
+                c.rectangle(3.5,8,11,8);c.fill();
+                c.setSourceRGB(1-ink,1-ink,1-ink);
+                c.rectangle(8.25,10,1.5,4);c.fill();
+            } finally {c.$dispose();}
+        });
+        this.pinButton=new St.Button({child:icon,reactive:true,visible:false,style_class:'flow-tools'});
+        this.pinButton.set_size(30*this.s,28*this.s);
+        const describe=()=>{
+            if(this.pinButton.set_accessible_name)this.pinButton.set_accessible_name(this.pinned?'Unlock notch':'Keep notch open');
+        };
+        describe();
+        this.pinButton.connect('clicked',()=>{
+            this.pinned=!this.pinned;
+            this.pinButton.style_class=this.pinned?'flow-start':'flow-tools';
+            this.holdUntil=0;
+            describe();
+            icon.queue_repaint();
+        });
+        this.root.add_child(this.pinButton);
+    }
+    updateAgentLabel() {
+        this.agentLabel.visible=this.agentStatus!=='idle';
+        this.agentLabel.text=({working:'Codex',done:'Done',failed:'Failed'})[this.agentStatus]||'';
+    }
+    setAgentStatus(status) {
+        if(this.agentStatus===status)return;
+        this.agentStatus=status;
+        if(status==='failed')this.pipFailure();
+        if(this.pip){
+            this.updateAgentLabel();
+            this.pip.set_size((status==='idle'?24:48)*this.s,28*this.s);
+            this.pipState=null;
+            this.updatePip();
+        }
+    }
+
     addPip() {
         this.pip=new St.DrawingArea();
-        this.pip.set_size(24*this.s,28*this.s);
+        this.pip.set_size((this.agentStatus==='idle'?24:48)*this.s,28*this.s);
         this.pip.connect('repaint',actor=>{
             const cr=actor.get_context();
             try {
                 const [w,h]=actor.get_surface_size();
-                cr.scale(w/24,h/28);
+                cr.scale(h/28,h/28);
+                cr.save();
                 cr.translate(3,5);
                 cr.scale(2,2);
                 drawPip(cr,this.pipMood,this.pipFrame||0,this.lookX,this.lookY);
+                cr.restore();
+                if(this.agentStatus!=='idle')pipBoard(cr,this.agentStatus,this.pipFrame||0);
             } finally {cr.$dispose();}
         });
-        this.pipButton=new St.Button({child:this.pip,reactive:true,track_hover:true});
+        const badge=new St.BoxLayout({style:'spacing:3px;'});
+        badge.add_child(this.pip);
+        this.agentLabel=new St.Label({style:'color:#eeeeee;font-size:11px;font-weight:600;padding:6px 0px;'});
+        badge.add_child(this.agentLabel);
+        this.updateAgentLabel();
+        this.pipButton=new St.Button({child:badge,reactive:true,track_hover:true});
         if(this.pipButton.set_accessible_name)this.pipButton.set_accessible_name('Flow command palette');
         this.pipButton.connect('clicked',()=>this.showPalette());
         this.pipState=null;
@@ -155,6 +404,63 @@ class Flow {
     pipFailure() {
         this.grumpyUntil=GLib.get_monotonic_time()/1000+3500;
     }
+    animateEscape(now,px,py,idle) {
+        if(!this.escapeActor)return;
+        if(!this.nextEscape)this.nextEscape=now+12000;
+        if(!idle||this.open||this.p||!this.pip.mapped||this.agentStatus!=='idle'){
+            this.nextEscape=Math.max(this.nextEscape,now+6000);
+        }
+        const frame=Math.floor((now-this.nextEscape)/50);
+        if(frame<0||frame>=80){
+            if(frame>=80)this.nextEscape=now+35000;
+            if(this.escapeActor.visible){
+                this.escapeActor.hide();
+                this.pip.opacity=255;
+            }
+            return;
+        }
+        this.escapeFrame=frame;
+        this.pip.opacity=0;
+        this.escapeActor.set_position(Math.round(px-16*this.s),Math.round(py));
+        this.escapeActor.show();
+        this.escapeActor.queue_repaint();
+    }
+    addBuds() {
+        this.buds=new St.BoxLayout({visible:false,style:'spacing:4px;'});
+        this.budsIcon=new St.DrawingArea();
+        this.budsIcon.set_size(28*this.s,28*this.s);
+        this.budsIcon.connect('repaint',actor=>{
+            const cr=actor.get_context();
+            try {
+                cr.scale(this.s,this.s);
+                drawBuds(cr,this.earbuds?.charge);
+            } finally {cr.$dispose();}
+        });
+        this.budsText=new St.Label({style:'padding:5px 0;color:#eeeeee;font-size:13px;font-weight:600;'});
+        this.buds.add_child(this.budsIcon);
+        this.buds.add_child(this.budsText);
+        this.row.add_child(this.buds);
+        this.showBuds(this.earbuds);
+    }
+    showBuds(device) {
+        this.earbuds=device;
+        this.buds.visible=!!device;
+        if(!device)return;
+        this.budsText.text=device.charge==null?'—':device.charge+'%';
+        this.buds.set_accessible_name(device.name+' battery '+this.budsText.text);
+        this.budsIcon.queue_repaint();
+    }
+    readBuds() {
+        if(this.budsJob||this.open)return;
+        this.budsJob=Util.spawnCommandLineAsyncIO('',out=>{
+            this.budsJob=null;
+            if(this.dead||this.open)return;
+            let data;
+            try {data=JSON.parse(out);} catch(e){return;}
+            this.showBuds(data.earbuds);
+        },{argv:['/usr/bin/timeout','4','/usr/bin/python3',path+'/pulse.py','--radio']});
+    }
+
     updatePip() {
         if(!this.pip)return;
         const now=GLib.get_monotonic_time()/1000;
@@ -170,8 +476,10 @@ class Flow {
         this.lookY=Math.abs(dy)<12*this.s?0:Math.sign(dy);
         this.overPip=this.pipButton.hover;
         const mood=now<this.grumpyUntil?'angry':now<this.wakeUntil?'wake':
+            this.agentStatus==='working'?'busy':this.agentStatus==='done'?'hello':
             now-this.pipMoved>=60000?'sleep':this.overPip?'hello':
             this.jobs?.length?'busy':this.end?'focus':'idle';
+        this.animateEscape(now,px,py,mood==='idle');
         const frame=Math.floor(now/100);
         const state=[mood,frame,this.lookX,this.lookY].join('/');
         if(state===this.pipState)return;
@@ -202,11 +510,24 @@ class Flow {
         this.root = new St.Widget({reactive:true,clip_to_allocation:true,
             layout_manager:new Clutter.FixedLayout(),
             style_class:'flow-shell'});
+        this.fire=new St.DrawingArea({visible:false,reactive:false});
+        this.fire.connect('repaint',area=>{
+            const c=area.get_context();
+            try {
+                const [w,h]=area.get_surface_size();
+                c.scale(this.s,this.s);
+                paintFlames(c,w/this.s,h/this.s,GLib.get_monotonic_time()/1000000);
+            } finally {c.$dispose();}
+        });
+        this.root.add_child(this.fire);
         this.body = new St.Widget({layout_manager:new Clutter.FixedLayout(),opacity:0});
         this.root.add_child(this.body);
         this.body.set_size(620*this.s,472*this.s);
         this.row = new St.BoxLayout({style:'spacing:9px;'});
         this.root.add_child(this.row);
+        this.agentStatus="idle";
+        this.setPluggedIn(pluggedIn());
+        this.buildLock();
         this.root.connect('key-press-event',(_,e)=>{
             if(this.palette?.visible && e.get_key_symbol()===Clutter.KEY_Escape){this.closePalette();return true;}
             return false;
@@ -220,6 +541,17 @@ class Flow {
         this.loadFocus();
         this.build();
         Main.layoutManager.addChrome(this.root,{affectsStruts:false});
+        // A separate input-transparent actor lets Pip hang below the clipped shell.
+        this.escapeActor=new St.DrawingArea({visible:false,reactive:false});
+        this.escapeActor.set_size(56*this.s,68*this.s);
+        this.escapeActor.connect('repaint',actor=>{
+            const cr=actor.get_context();
+            try {
+                cr.scale(this.s,this.s);
+                drawEscape(cr,this.escapeFrame);
+            } finally {cr.$dispose();}
+        });
+        Main.layoutManager.addChrome(this.escapeActor,{affectsStruts:false,affectsInputRegion:false});
         try { this.refresh(); }
         catch(error) { this.destroy(); throw error; }
         this.setupShortcuts();
@@ -227,8 +559,13 @@ class Flow {
             this.dragStart=Main.xdndHandler.connect('drag-begin',()=>{this.dragging=true;});
             this.dragEnd=Main.xdndHandler.connect('drag-end',()=>{this.dragging=false;});
         }
-        this.poll=Loop.timeout_add(50,()=>{this.hover();this.updatePip();if(this.jobs?.length)this.drawJobBar();return true;});
+        this.poll=Loop.timeout_add(50,()=>{this.hover();this.updatePip();if(this.onExternalPower&&this.fire.mapped)this.fire.queue_repaint();if(this.jobRing && this.jobs?.length && this.jobs[0].pct==null)this.jobRing.queue_repaint();return true;});
         this.tick = Loop.timeout_add(1000,()=>{
+            this.setPluggedIn(pluggedIn());
+            if(!this.nextRadio||Date.now()>=this.nextRadio){
+                this.nextRadio=Date.now()+10000;
+                this.readBuds();
+            }
             this.readClip();
             this.refresh();
             if(this.open) this.sample();
@@ -259,6 +596,7 @@ class Flow {
     switchView(name) {
         this.durationMenu.visible=false;
         if(name!=='Home')this.holdUntil=Date.now()+2500;
+        this.providerPanel.visible=false;
         this.view=name;
         this.detailsChrome.visible=name!=='Home';
         this.dev=name==='Developer';
@@ -301,6 +639,228 @@ class Flow {
             if(row.visible) row.label=this.clips[i].replace(/\s+/g,' ').slice(0,72);
         });
         this.emptyClips.visible=!this.clips.length;
+    }
+    buildHomeExtras() {
+        const white='#fafafa',dim='#b6b6b6';
+        const panel=(x,y,w,h)=>this.put(new St.Widget({style_class:'flow-control'}),x,y,w,h);
+        this.layer=this.views.Home;
+        this.homeTasks={};
+        this.providers={};
+        this.monthShift=0;
+        this.workData={days:{}};
+        this.todayKey=this.istDay();
+        this.selectedDay=this.todayKey;
+        panel(582,55,264,296);
+        this.button('‹',590,65,24,28,()=>this.moveMonth(-1),'flow-tab');
+        this.monthLabel=this.label('',617,70,82,13,white);
+        this.nextMonth=this.button('›',694,65,24,28,()=>this.moveMonth(1),'flow-tab');
+        this.calendarGrid=this.put(new St.Widget({layout_manager:new Clutter.FixedLayout()}),0,0,850,351);
+        this.layer=this.calendarGrid;
+        ['M','T','W','T','F','S','S'].forEach((d,i)=>this.label(d,607+i*33,103,20,10,dim));
+        this.cells=Array.from({length:42},(_,i)=>{
+            const b=this.button('',599+(i%7)*33,124+Math.floor(i/7)*30,29,26,()=>{
+                this.selectedDay=b.day;
+                this.paintCalendar();
+                this.calendarGrid.visible=false;
+                this.dayPanel.visible=true;
+            },'flow-day');
+            return b;
+        });
+        this.streakLabel=this.label('',599,305,163,11,dim);
+        this.summaryTime=this.label('',599,322,164,12,white);
+        this.button('Today',766,310,65,27,()=>{
+            this.monthShift=0;this.selectedDay=this.todayKey;this.paintCalendar();
+        },'flow-tools');
+        this.layer=this.views.Home;
+        this.dayPanel=this.put(new St.Widget({layout_manager:new Clutter.FixedLayout(),visible:false}),582,100,264,251);
+        this.layer=this.dayPanel;
+        this.dayLabel=this.label('',17,12,234,12,dim);
+        this.dayTime=this.label('',16,40,232,21,white);
+        this.dayDev=this.label('',17,79,230,12,dim);
+        this.dayApps=[0,1].map(i=>this.label('',17,113+i*26,231,12,white,400));
+        this.button('‹  Calendar',17,197,230,35,()=>this.showMonth(),'flow-tools');
+        this.layer=this.views.Home;
+        this.paintCalendar();
+        for(const [i,key,title,letter] of [[0,'claude','Claude','C'],[1,'codex','GPT · Codex','G'],[2,'agy','Antigravity','A']]){
+            const x=729+i*36;
+            const ring=this.put(new St.DrawingArea(),x+2,66,26,26);
+            const p=this.providers[key]={key,title,ring,rows:[]};
+            ring.connect('repaint',actor=>{
+                const cr=actor.get_context();
+                try{
+                    const [w,h]=actor.get_surface_size();
+                    cr.scale(w/26,h/26);
+                    paintQuotaRing(cr,p.remaining);
+                } finally {cr.$dispose();}
+            });
+            const btn=this.button(letter,x,64,30,30,()=>this.openProvider(key),'flow-ring');
+            p.button=btn;
+            if(btn.set_accessible_name)btn.set_accessible_name(title+' usage');
+            btn.connect('enter-event',()=>{
+                this.ringHover=p;
+                this.showRingHint(p);
+                return false;
+            });
+            btn.connect('leave-event',()=>{
+                if(this.ringHover===p){this.ringHover=null;this.ringHint.visible=false;}
+                return false;
+            });
+        }
+        this.ringHint=this.put(new St.Label({visible:false,style_class:'flow-ring-hint'}),589,99,250,32);
+        this.providerPanel=this.put(new St.Widget({layout_manager:new Clutter.FixedLayout(),reactive:true,
+            visible:false,style:'background-color:#141414;border-radius:16px;'}),54,55,512,296);
+        this.layer=this.providerPanel;
+        this.providerName=this.label('',20,12,340,16,white);
+        this.button('×',457,9,36,29,()=>this.providerPanel.visible=false,'flow-tools');
+        this.providerNote=this.label('',20,36,475,11,dim);
+        this.limitLines=Array.from({length:3},(_,i)=>({
+            name:this.label('',20,62+41*i,366,13,white),
+            left:this.label('',400,62+41*i,95,13,white),
+            reset:this.label('',20,79+41*i,465,11,dim,400)
+        }));
+        this.providerHint=this.label('',20,191,386,11,dim,400);
+        this.providerPage=this.button('More',415,184,76,29,()=>{
+            this.limitPage=(this.limitPage+1)%Math.max(1,Math.ceil(this.provider.rows.length/3));
+            this.paintProvider();
+        },'flow-tools');
+        this.loginBtn=this.button('Sign in',20,222,120,36,()=>this.providerAction('login'),'flow-start');
+        this.extraBtn=this.button('Usage',151,222,192,36,()=>this.providerAction(this.provider.key==='claude'?'session':this.provider.key==='agy'?'usage':'web'));
+        this.button('Refresh',354,222,136,36,()=>this.loadHome(this.provider.key,true));
+        this.label('Sign-in stays with the provider. Flow never asks for your password.',20,269,475,10,dim,400);
+        this.layer=this.views.Home;
+    }
+    istDay() {
+        return new Date(Date.now()+19800000).toISOString().slice(0,10);
+    }
+    monthStart() {
+        const [y,m]=this.todayKey.split('-').map(Number);
+        return new Date(Date.UTC(y,m-1+this.monthShift,1));
+    }
+    moveMonth(offset) {
+        this.showMonth();
+        this.monthShift=Math.min(0,this.monthShift+offset);
+        this.selectedDay=this.monthShift===0?this.todayKey:this.monthStart().toISOString().slice(0,10);
+        this.paintCalendar();
+    }
+    paintCalendar() {
+        const start=this.monthStart(), days=this.workData.days;
+        const names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        this.monthLabel.text=names[start.getUTCMonth()]+' '+start.getUTCFullYear();
+        this.nextMonth.reactive=this.monthShift<0;
+        this.nextMonth.opacity=this.nextMonth.reactive?255:80;
+        const shift=(start.getUTCDay()+6)%7;
+        this.cells.forEach((b,i)=>{
+            const date=new Date(start.getTime()+(i-shift)*86400000);
+            b.day=date.toISOString().slice(0,10);
+            b.visible=date.getUTCMonth()===start.getUTCMonth();
+            b.label=String(date.getUTCDate());
+            b.reactive=b.day<=this.todayKey;
+            b.opacity=b.reactive?255:65;
+            const hours=(days[b.day]?.seconds||0)/3600;
+            b.style_class='flow-day '+(b.day===this.selectedDay?'flow-picked':hours>=6?'flow-long':hours>=2?'flow-medium':hours?'flow-short':'flow-empty');
+        });
+        const info=days[this.selectedDay];
+        const date=new Date(this.selectedDay+'T00:00:00Z');
+        const fmt=s=>s<60?'<1m':Math.floor(s/3600)+'h '+Math.floor(s/60)%60+'m';
+        this.streakLabel.text=this.workData.unavailable?'ActivityWatch offline':this.workData.streak==null?'Reading activity…':this.workData.streak+'-day active streak';
+        this.dayLabel.text=(this.selectedDay===this.todayKey?'Today  ·  ':'')+date.getUTCDate()+' '+names[date.getUTCMonth()]+' '+date.getUTCFullYear()+'  ·  IST';
+        this.dayTime.text=info?fmt(info.seconds)+' active':'No recorded time';
+        this.summaryTime.text=info?this.dayTime.text:'No time recorded';
+        this.dayDev.text=info?'Developer tools   '+(info.dev?fmt(info.dev):'0m'):this.workData.unavailable?'Connect ActivityWatch':'No activity on this date';
+        this.dayApps.forEach((a,i)=>{
+            const pair=info?.top[i];
+            a.text=pair?pair[0].slice(0,23)+'   ·   '+fmt(pair[1]):'';
+        });
+    }
+    loadHome(key,force=false) {
+        const p=this.providers[key];
+        if(this.homeTasks[key] || (!force && Date.now()<(p?p.next:this.workNext)))return;
+        if(p){p.next=Date.now()+120000;p.status='Checking…';if(this.provider===p)this.paintProvider();}
+        else this.workNext=Date.now()+60000;
+        const arg=p?[path+'/allowance.py',key]:[path+'/workdays.py'];
+        this.homeTasks[key]=Util.spawnCommandLineAsyncIO('',out=>{
+            delete this.homeTasks[key];
+            if(this.dead)return;
+            let data;
+            try {data=JSON.parse(out);} catch(_){}
+            if(!p){
+                this.workData=data||{unavailable:true,days:{}};
+                this.paintCalendar();return;
+            }
+            const result=data||{status:'Unavailable',rows:[]};
+            p.status=result.status;p.rows=result.rows;p.stamp=result.stamp;p.installed=result.installed;
+            this.paintLimits(p);
+            if(this.provider===p)this.paintProvider();
+        },{argv:['/usr/bin/timeout','14','/usr/bin/python3',...arg]});
+    }
+    showMonth() {
+        this.calendarGrid.visible=true;
+        this.dayPanel.visible=false;
+    }
+    showRingHint(p) {
+        const message=p.remaining==null?(p.status||'Checking…'):p.remaining+'% left';
+        this.ringHint.text=p.title+'   ·   '+message;
+        this.ringHint.visible=true;
+    }
+    paintLimits(p) {
+        const percentages=p.rows.filter(r=>Number.isFinite(r.left)).map(r=>r.left);
+        p.remaining=percentages.length?Math.min(...percentages):null;
+        p.ring.queue_repaint();
+        if(this.ringHover===p)this.showRingHint(p);
+        if(p.button.set_accessible_name)p.button.set_accessible_name(p.title+' · '+(p.remaining==null?p.status:p.remaining+'% left'));
+    }
+    limitTime(seconds) {
+        return seconds?GLib.DateTime.new_from_unix_utc(Math.floor(seconds)).to_timezone(indiaZone).format('%d %b %I:%M %p'):'';
+    }
+    openProvider(key) {
+        this.durationMenu.visible=false;
+        this.provider=this.providers[key];
+        this.limitPage=0;
+        this.providerPanel.visible=true;
+        this.paintProvider();
+    }
+    paintProvider() {
+        const p=this.provider;
+        this.providerName.text=p.title+'   /   Usage';
+        this.providerNote.text=(p.status||'Checking…')+(p.rows.length?'   ·   '+this.limitTime(p.stamp)+' IST':'');
+        this.limitLines.forEach((line,i)=>{
+            const r=p.rows[this.limitPage*3+i];
+            line.name.text=r?r.title:!i?(p.installed===false?'Install the provider CLI to sync usage.':'No usage windows reported yet.'):'';
+            line.left.text=r?(r.left==null?r.count:r.left+'%')+' left':'';
+            line.reset.text=r?(r.reset?'Resets '+this.limitTime(r.reset)+' IST':'Reset time not reported'):'';
+        });
+        this.providerPage.visible=p.rows.length>3;
+        this.loginBtn.label=p.installed===false?'Open web':'Sign in';
+        this.extraBtn.visible=p.installed!==false;
+        this.extraBtn.label=p.key==='claude'?'Start Claude + sync':p.key==='agy'?'CLI usage':'Usage dashboard';
+        this.providerHint.text=p.installed===false?({claude:'Requires Claude Code',codex:'Requires Codex CLI',agy:'Requires Antigravity CLI'})[p.key]:
+            p.key==='claude'?'Sync updates after a response in the linked Claude session.':
+            p.key==='codex'?'Codex limits only. ChatGPT model caps are separate.':'Limits vary by model group and plan.';
+    }
+    providerAction(task) {
+        const p=this.provider;
+        const args=['/usr/bin/python3',path+'/allowance.py',p.key,p.installed===false?'web':task];
+        if(task==='web'||p.installed===false)Util.spawn(args);
+        else Util.spawn(['x-terminal-emulator','-e',...args]);
+        p.next=0;
+        this.providerPanel.visible=false;
+    }
+    homeTick() {
+        if(this.view!=='Home'||this.palette.visible)return;
+        const today=this.istDay();
+        if(today!==this.todayKey){
+            this.todayKey=this.selectedDay=today;this.monthShift=0;this.workNext=0;
+            this.paintCalendar();
+        }
+        this.loadHome('work');
+        for(const p of Object.values(this.providers)){
+            if(p.rows.some(r=>r.reset&&r.reset*1000<=Date.now())){
+                p.rows=p.rows.filter(r=>!r.reset||r.reset*1000>Date.now());
+                p.next=0;this.paintLimits(p);
+                if(p===this.provider)this.paintProvider();
+            }
+            this.loadHome(p.key);
+        }
     }
     build() {
         const primaryInk='#f5f5f5', white='#fafafa', dim='#a6a6a6', secondaryInk='#f5f5f5';
@@ -352,7 +912,7 @@ class Flow {
         this.stripButton=this.button('Start',463,306,87,34,()=>this.toggleFocus(),'flow-start');
         this.button('Tools',381,306,70,34,()=>this.switchView('System'),'flow-tools');
         this.progress=this.put(new St.Widget({style:'background-color:#f5f5f5;border-radius:1px;'}),110,345,1,2);
-        this.durationButton=this.button('25 min  ▾',261,306,108,34,()=>{
+        this.durationButton=this.button('25 min  ˅',261,306,108,34,()=>{
             this.durationMenu.visible=!this.durationMenu.visible;
             this.choices.forEach(([m,b])=>b.label=(m===this.minutes?'✓  ':'')+m+' min');
         },'flow-tools');
@@ -365,6 +925,7 @@ class Flow {
             this.saveFocus();
             this.refresh();
         },'flow-tab')]);
+        this.buildHomeExtras();
         this.layer=this.views.Jobs;
         this.jobTitle=this.label('',34,104,432,14,white);
         this.button('Next  ›',500,95,88,34,()=>this.jobOffset=((this.jobOffset||0)+1)%Math.max(1,Math.ceil(this.jobs.length/5)));
@@ -461,7 +1022,6 @@ class Flow {
         this.button('Search',20,417,98,36,()=>this.launchSearch());
         this.zed=this.button('Zed',126,417,71,36,()=>this.launchZed());
         this.button('Terminal',205,417,103,36,launch('x-terminal-emulator'));
-        this.beast=this.button('Beast  ·  …',450,417,150,36,()=>this.power(true));
         this.layer=this.tools;
         this.label('DOCKER',22,368,110,10,dim);
         this.dockerLabel=this.button('Checking…',20,383,291,28,()=>{this.containerIndex++;this.dockerText();});
@@ -472,13 +1032,6 @@ class Flow {
         this.buildPalette();
         this.usageTip=new St.Label({visible:false,reactive:false,style:'background-color:#202020;color:#fafafa;border:1px solid #454545;border-radius:12px;padding:9px 16px;font-size:13px;font-weight:600;'});
         this.root.add_child(this.usageTip);
-        this.jobBand=new St.Button({visible:false,style:'font-size:11px;color:#dddddd;'});
-        this.jobBand.connect('clicked',()=>{this.closePalette();this.switchView('Jobs');});
-        this.root.add_child(this.jobBand);
-        this.jobTrack=new St.Widget({visible:false,layout_manager:new Clutter.FixedLayout(),style:'background-color:#363636;border-radius:2px;'});
-        this.jobFill=new St.Widget({style:'background-color:white;border-radius:2px;'});
-        this.jobTrack.add_child(this.jobFill);
-        this.root.add_child(this.jobTrack);
     }
     loadFocus() {
         this.minutes=25;
@@ -517,7 +1070,7 @@ class Flow {
         const count=this.dayIndex(now)-this.lastDay>1?0:this.streak;
         this.stripTitle.text=this.end?'Deep focus':'Focus';
         this.stripDetail.text=count+'-day streak';
-        this.durationButton.label=this.end?duration(Math.ceil((this.end-now)/1000)):this.minutes+' min  ▾';
+        this.durationButton.label=this.end?duration(Math.ceil((this.end-now)/1000)):this.minutes+' min  ˅';
         this.durationButton.reactive=!this.end;
         this.stripButton.label=this.end?'Stop':'Start';
         this.progress.visible=!!this.end;
@@ -645,13 +1198,14 @@ class Flow {
     }
     readJobs() {
         if(this.jobsProcess || Date.now()<(this.nextJobs||0))return;
-        this.nextJobs=Date.now()+3000;
+        this.nextJobs=Date.now()+2000;
         this.jobsProcess=Util.spawnCommandLineAsyncIO('',out=>{
             this.jobsProcess=null;
             if(this.dead)return;
             try {
                 const report=JSON.parse(out);
                 this.background=report.jobs;
+                this.setAgentStatus(report.agent||'idle');
                 if(report.failure && report.failure!==this.lastFailure && Date.now()-report.failure<10000){
                     this.lastFailure=report.failure;
                     this.pipFailure();
@@ -668,15 +1222,11 @@ class Flow {
         }
         jobs.push(...(this.background||[]));
         this.jobs=jobs;
-        this.jobBand.visible=!!jobs.length;
+        this.updateMeter();
         const format=j=>{
             const elapsed=j.start?duration(Math.max(0,Math.floor(Date.now()/1000-j.start))):'';
             return [j.name.slice(0,34),j.detail,j.pct!=null?Math.floor(j.pct)+'%':elapsed].filter(Boolean).join('   ·   ');
         };
-        if(jobs.length){
-            const first=jobs[0];
-            this.jobBand.label=format(first)+(jobs.length>1?'   +'+(jobs.length-1):'');
-        }
         this.jobOffset=Math.min(this.jobOffset||0,Math.max(0,Math.ceil(jobs.length/5)-1));
         this.jobTitle.text=jobs.length?jobs.length+' active   ·   Page '+(this.jobOffset+1):'No active downloads or jobs';
         this.jobRows.forEach((b,i)=>{
@@ -684,17 +1234,35 @@ class Flow {
             b.text=job?format(job):'';
         });
     }
-    drawJobBar() {
-        const job=this.jobs?.[0];
-        this.jobTrack.visible=!!job;
+    addMeter() {
+        const strip=new St.BoxLayout({style:'spacing:4px;'});
+        this.jobRing=new St.DrawingArea();
+        this.jobRing.set_size(28*this.s,28*this.s);
+        this.jobRing.connect('repaint',actor=>{
+            const cr=actor.get_context();
+            try {
+                const [w,h]=actor.get_surface_size();
+                cr.scale(w/28,h/28);
+                paintProgress(cr,this.jobs?.[0]?.pct,Date.now());
+            } finally {cr.$dispose();}
+        });
+        strip.add_child(this.jobRing);
+        this.jobValue=new St.Label({style:'padding:6px 0px;font-size:12px;font-weight:600;color:#eeeeee;'});
+        strip.add_child(this.jobValue);
+        this.jobMeter=new St.Button({child:strip,visible:false,reactive:true});
+        this.jobMeter.connect('clicked',()=>{this.closePalette();this.switchView('Jobs');});
+        this.row.add_child(this.jobMeter);
+    }
+    updateMeter() {
+        if(!this.jobMeter)return;
+        const job=this.jobs[0];
+        this.jobMeter.visible=!!job;
         if(!job)return;
-        const w=this.root.width-52*this.s;
-        const fraction=job.pct==null ? .23 : job.pct/100;
-        const x=job.pct==null?(1+Math.sin(Date.now()/440))*.5*(1-fraction)*w:0;
-        this.jobTrack.set_position(26*this.s,(this.root.height-8*this.s));
-        this.jobTrack.set_size(w,3*this.s);
-        this.jobFill.set_position(Math.round(x),0);
-        this.jobFill.set_size(Math.max(1,Math.round(w*fraction)),3*this.s);
+        const elapsed=job.start?duration(Math.max(0,Math.floor(Date.now()/1000-job.start))):'';
+        const value=job.pct==null?(job.detail||elapsed):Math.floor(job.pct)+'%';
+        this.jobValue.text=value+(this.jobs.length>1?' +'+(this.jobs.length-1):'');
+        if(this.jobMeter.set_accessible_name)this.jobMeter.set_accessible_name(job.name+' '+value);
+        this.jobRing.queue_repaint();
     }
     devExtras(repo) {
         const now=Date.now();
@@ -741,7 +1309,6 @@ class Flow {
             ['flow-search-left','Super_L',()=>this.launchSearch()],
             ['flow-search-right','Super_R',()=>this.launchSearch()],
             ['flow-zed','<Super><Shift>z',()=>this.launchZed()],
-            ['flow-beast','<Super><Shift>b',()=>this.power(true)]
         ]) {
             if(id.startsWith('flow-search-') && !GLib.find_program_in_path('flow-search'))continue;
             if(manager.addHotKey(id,combo,action)) this.shortcuts.push(id);
@@ -757,29 +1324,6 @@ class Flow {
         const editor=GLib.find_program_in_path('zed');
         if(editor)Util.spawn([editor]);
         else Main.notify('Flow','Zed is not installed or is missing from PATH.');
-    }
-    power(toggle=false) {
-        if(this.powerJob) {
-            if(toggle&&!this.changingPower) this.pendingPower=true;
-            return;
-        }
-        if(!toggle&&Date.now()<(this.nextPower||0)) return;
-        this.changingPower=toggle;
-        this.nextPower=Date.now()+5000;
-        if(toggle) this.beast.label='Switching…';
-        this.powerJob=Util.spawnCommandLineAsyncIO('',(out,err)=>{
-            this.powerJob=null;
-            if(this.dead) return;
-            let data;
-            try {data=JSON.parse(out);} catch(e) {data={error:'Power service did not respond.'};}
-            let on=data.profile==='performance';
-            this.beast.style_class=on?'flow-boost':'flow-action';
-            this.beast.label=data.error?'Beast  ·  Retry':!data.supported?'Unavailable':
-                on?(data.limited?'Beast  ·  Limited':'Beast  ·  ON'):'Beast  ·  OFF';
-            if(toggle) Main.notify('Flow  ·  Power',data.error||
-                (on?(data.limited?'Performance limited: '+data.limited:'Performance enabled'):'Restored '+data.profile));
-            if(this.pendingPower) {this.pendingPower=false;this.power(true);}
-        },{argv:['/usr/bin/timeout','8',path+'/beast',toggle?'toggle':'status','--json']});
     }
     readActivity() {
         if(this.activityJob||Date.now()<(this.nextRead||0)) return;
@@ -904,7 +1448,8 @@ class Flow {
         const local=GLib.DateTime.new_now(indiaZone);
         this.focusInfo.text=local.format('%d %b %Y');
         if(timers.length>19) timers='… '+timers.trim().split(/\s+/).slice(-1)[0];
-        let capacity=Math.max(1,Math.floor((205-(timers?timers.length*10+30:0))/37));
+        const compactBudget=260-(this.earbuds?78:0)-(this.agentStatus==='idle'?0:68)-(this.jobs?.length?108:0);
+        let capacity=Math.max(1,Math.floor((compactBudget-(timers?timers.length*10+30:0))/37));
         this.pages=Math.max(1,Math.ceil(apps.length/capacity));
         this.page%=this.pages;
         let visible=apps.slice(this.page*capacity,(this.page+1)*capacity);
@@ -957,7 +1502,9 @@ class Flow {
             this.row.add_child(this.clock);
             this.batteryLabel=new St.Label({style_class:'flow-charge'});
             this.row.add_child(this.batteryLabel);
+            this.addBuds();
             this.addPip();
+            this.addMeter();
             this.preview=null;
         }
         this.trackJobs(apps);
@@ -990,27 +1537,38 @@ class Flow {
             this.hint.text='App usage only   ·   Stored locally';
         }
         this.notice.visible=this.hint.visible=!this.dev;
-        this.small=Math.max(this.jobs.length?390:144,this.row.get_preferred_width(-1)[1]/this.s+44);
+        this.small=Math.max(144,this.row.get_preferred_width(-1)[1]/this.s+44);
         this.place();
     }
     place() {
         let m=Main.layoutManager.primaryMonitor, s=this.s;
         const home=this.view==='Home';
-        const width=home?560:620;
+        const dashboard=home&&!this.palette.visible;
+        const factor=dashboard?Math.min(1,(m.width-16)/(840*s),((m.height||900)-52)/(369*s)):1;
+        const width=dashboard?840*factor:home?560:620;
+        const panel=this.views.Home;
+        if(dashboard){
+            panel.set_size(850*s,369*s);
+            panel.set_scale(factor,factor);
+            panel.set_position(Math.round((310-450*factor)*s),0);
+        }
         let w=Math.round((this.small+(width-this.small)*this.p)*s);
-        let h=Math.round((44+(home?325:428)*this.p)*s);
-        const jobHeight=this.jobs?.length?32*s:0;
-        this.root.set_size(w,h+jobHeight);
-        this.jobBand.set_position(20*s,h-3*s);
-        this.jobBand.set_size(w-40*s,24*s);
-        this.drawJobBar();
+        let h=Math.round((44+(dashboard?369*factor-44:home?325:428)*this.p)*s);
+        w=Math.max(w,Math.round(this.small*s+40*s*this.p));
+        this.root.set_size(w,h);
+        this.fire.set_size(w,h);
         this.root.set_position(Math.round(m.x+(m.width-w)/2),m.y);
         const rowWidth=this.row.get_preferred_width(-1)[1];
         const extra=Math.max(0,w-rowWidth-44*s);
+        this.pinButton.visible=this.p>.93;
+        this.pinButton.set_position(w-48*s,8*s);
+        const statusOffset=Math.max(0,extra-40*s);
         this.row.set_position(Math.round((w-rowWidth-extra)/2),8*s);
-        this.clock.translation_x=Math.round(extra);
-        this.batteryLabel.translation_x=Math.round(extra);
-        this.pipButton.translation_x=Math.round(extra);
+        this.clock.translation_x=Math.round(statusOffset);
+        this.batteryLabel.translation_x=Math.round(statusOffset);
+        if(this.buds)this.buds.translation_x=Math.round(statusOffset);
+        this.pipButton.translation_x=Math.round(statusOffset);
+        this.jobMeter.translation_x=Math.round(statusOffset);
         this.body.set_position(Math.round((w-620*s)/2),Math.round((this.p-1)*24*s));
         const fade=Math.max(0,Math.min(1,(this.p-.38)/.62));
         this.body.opacity=Math.round(255*fade*fade*(3-2*fade));
@@ -1020,13 +1578,13 @@ class Flow {
         let [x,y]=global.get_pointer(), r=this.root, margin=(this.open?30:16)*this.s;
         let near=x>=r.x-margin && x<=r.x+r.width+margin && y>=r.y && y<=r.y+r.height+margin;
         if(this.dragging && !this.palette.visible && near && y<=r.y+r.height) this.openShelf();
-        if(this.palette.visible||Date.now()<(this.holdUntil||0))near=true;
-        if(this.shelfJob && !this.palette.visible) near=false;
+        if(this.pinned||this.palette.visible||Date.now()<(this.holdUntil||0))near=true;
+        if(this.shelfJob && !this.palette.visible && !this.pinned) near=false;
         if(near) this.leave=0;
         else if(++this.leave<4) return;
         if(near===!!this.open) return;
         this.open=near;
-        if(!near) this.durationMenu.visible=false;
+        if(!near){this.showMonth();this.durationMenu.visible=false;this.providerPanel.visible=false;}
         if(near) {this.history=[];this.sample();}
         if(this.frame) return;
         let previous=GLib.get_monotonic_time();
@@ -1050,7 +1608,7 @@ class Flow {
         });
     }
     sample() {
-        this.power();
+        this.homeTick();
         if(this.tracking) {this.readActivity();return;}
         if(this.job) return;
         this.job=Util.spawnCommandLineAsyncIO('',(out,err,code)=>{
@@ -1075,6 +1633,7 @@ class Flow {
             for(let k of ['ram','disk']) this.meters[k].set_size(Math.max(1,Math.round(2.61*d[k]*this.s)),4*this.s);
             f.cpu.text=Math.round(d.cpu)+'%';
             this.homeNet.text=d.network;
+            this.showBuds(d.earbuds);
             this.homeBt.text=d.bt;
             this.homeBattery.text=d.battery.replace(' · battery',' · Battery');
             f.temp.text=d.temp;
@@ -1088,6 +1647,7 @@ class Flow {
     destroy() {
         if(this.palette?.visible)this.closePalette();
         this.dead=true;
+        for(const task of Object.values(this.homeTasks||{}))task.cancellable.cancel();
         this.clearUsageHover();
         for(const task of [this.jobsProcess,this.dockerJob,this.ciJob])if(task)task.cancellable.cancel();
         if(this.contestJob) this.contestJob.cancellable.cancel();
@@ -1096,10 +1656,12 @@ class Flow {
         if(this.shelfJob) this.shelfJob.cancellable.cancel();
         if(this.usageJob) this.usageJob.cancellable.cancel();
         for(let id of this.shortcuts||[]) Main.keybindingManager.removeHotKey(id);
-        if(this.powerJob) this.powerJob.cancellable.cancel();
         for(let id of [this.poll,this.tick,this.frame]) if(id) Loop.source_remove(id);
         if(this.activityJob) this.activityJob.cancellable.cancel();
         if(this.job) this.job.cancellable.cancel();
+        if(this.budsJob)this.budsJob.cancellable.cancel();
+        Main.layoutManager.removeChrome(this.escapeActor);
+        this.escapeActor.destroy();
         Main.layoutManager.removeChrome(this.root);
         this.root.destroy();
     }

@@ -1,4 +1,4 @@
-"""Collect progress without examining file contents, URLs or command arguments."""
+"""Collect job progress and Codex event state without returning private content."""
 
 import os
 import time
@@ -291,10 +291,11 @@ def collect():
 if __name__ == "__main__":
     jobs = collect()
     if "--report" in sys.argv:
+        from agent_state import state
         try:
             failure = int((RUNTIME / "last-failure").stat().st_mtime * 1000)
         except OSError:
             failure = 0
-        print(json.dumps(dict(jobs=jobs, failure=failure)))
+        print(json.dumps(dict(jobs=jobs, failure=failure, agent=state())))
     else:
         print(json.dumps(jobs))
