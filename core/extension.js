@@ -461,10 +461,10 @@ class Flow {
         },{argv:['/usr/bin/timeout','4','/usr/bin/python3',path+'/pulse.py','--radio']});
     }
 
-    updatePip() {
+    updatePip(pointer=global.get_pointer()) {
         if(!this.pip)return;
         const now=GLib.get_monotonic_time()/1000;
-        const [x,y]=global.get_pointer();
+        const [x,y]=pointer;
         if(x!==this.pipX||y!==this.pipY){
             if(this.pipMood==='sleep')this.wakeUntil=now+1200;
             this.pipMoved=now;
@@ -474,7 +474,14 @@ class Flow {
         const dx=x-px-12*this.s,dy=y-py-14*this.s;
         this.lookX=Math.round(Math.max(-1,Math.min(1,dx/(180*this.s)))*2)/2;
         this.lookY=Math.abs(dy)<12*this.s?0:Math.sign(dy);
-        this.overPip=this.pipButton.hover;
+        const hovered=this.pipButton.hover;
+        if(hovered && !this.overPip && Main.animations_enabled && this.hopStart==null)this.hopStart=now;
+        this.overPip=hovered;
+        if(this.hopStart!=null){
+            const t=Math.min(1,(now-this.hopStart)/300);
+            this.pip.translation_y=t===1?0:-Math.round(4*this.s*Math.sin(Math.PI*t));
+            if(t===1)this.hopStart=null;
+        }
         const mood=now<this.grumpyUntil?'angry':now<this.wakeUntil?'wake':
             this.agentStatus==='working'?'busy':this.agentStatus==='done'?'hello':
             now-this.pipMoved>=60000?'sleep':this.overPip?'hello':
@@ -559,7 +566,14 @@ class Flow {
             this.dragStart=Main.xdndHandler.connect('drag-begin',()=>{this.dragging=true;});
             this.dragEnd=Main.xdndHandler.connect('drag-end',()=>{this.dragging=false;});
         }
-        this.poll=Loop.timeout_add(50,()=>{this.hover();this.updatePip();if(this.onExternalPower&&this.fire.mapped)this.fire.queue_repaint();if(this.jobRing && this.jobs?.length && this.jobs[0].pct==null)this.jobRing.queue_repaint();return true;});
+        this.poll=Loop.timeout_add(50,()=>{
+            const pointer=global.get_pointer();
+            this.hover(pointer);
+            this.updatePip(pointer);
+            if(this.onExternalPower&&this.fire.mapped)this.fire.queue_repaint();
+            if(this.jobRing && this.jobs?.length && this.jobs[0].pct==null)this.jobRing.queue_repaint();
+            return true;
+        });
         this.tick = Loop.timeout_add(1000,()=>{
             this.setPluggedIn(pluggedIn());
             if(!this.nextRadio||Date.now()>=this.nextRadio){
@@ -1569,13 +1583,15 @@ class Flow {
         if(this.buds)this.buds.translation_x=Math.round(statusOffset);
         this.pipButton.translation_x=Math.round(statusOffset);
         this.jobMeter.translation_x=Math.round(statusOffset);
-        this.body.set_position(Math.round((w-620*s)/2),Math.round((this.p-1)*24*s));
+        // A small lift as the dashboard settles, using the existing spring.
+        const lift=Main.animations_enabled && this.open?4*Math.sin(Math.PI*this.p):0;
+        this.body.set_position(Math.round((w-620*s)/2),Math.round(((this.p-1)*24-lift)*s));
         const fade=Math.max(0,Math.min(1,(this.p-.38)/.62));
         this.body.opacity=Math.round(255*fade*fade*(3-2*fade));
         this.body.visible=fade>0;
     }
-    hover() {
-        let [x,y]=global.get_pointer(), r=this.root, margin=(this.open?30:16)*this.s;
+    hover(pointer=global.get_pointer()) {
+        let [x,y]=pointer, r=this.root, margin=(this.open?30:16)*this.s;
         let near=x>=r.x-margin && x<=r.x+r.width+margin && y>=r.y && y<=r.y+r.height+margin;
         if(this.dragging && !this.palette.visible && near && y<=r.y+r.height) this.openShelf();
         if(this.pinned||this.palette.visible||Date.now()<(this.holdUntil||0))near=true;
@@ -1615,7 +1631,12 @@ class Flow {
             this.job=null;
             if(this.dead) return;
             let d;
-            try { d=JSON.parse(out); } catch(e) {
+            try {
+                d=JSON.parse(out);
+                if(!d || typeof d.battery!=='string' ||
+                    !['cpu','ram','disk','time','rx','tx'].every(k=>Number.isFinite(d[k])))
+                    throw new Error('Incomplete sample');
+            } catch(e) {
                 for(let field of Object.values(this.fields)) field.text='—';
                 return;
             }

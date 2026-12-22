@@ -1,0 +1,62 @@
+#!/usr/bin/python3
+"""Install the extracted bundle into the current user's data directory."""
+from pathlib import Path
+import os, shutil, subprocess, sys, tempfile
+
+source = Path(__file__).resolve().parent
+base = Path(os.getenv("XDG_DATA_HOME") or Path.home()/".local/share").resolve()
+target = base/"flow-desktop"
+entry = base/"applications/io.github.cynicalmindset.Flow.desktop"
+marker = ".flow-install"
+if target.is_symlink() or (target.exists() and not (target/marker).is_file()):
+    sys.exit(f"Refusing to replace unrelated directory {target}")
+if entry.is_symlink() or (entry.exists() and "X-Flow-Portable=true" not in entry.read_text().splitlines()):
+    sys.exit(f"Refusing to overwrite {entry}")
+if sys.argv[1:] == ["--remove"]:
+    entry.unlink(missing_ok=True)
+    if target.exists():
+        shutil.rmtree(target)
+    sys.exit(0)
+if sys.argv[1:]:
+    sys.exit("Usage: ./install [--remove]")
+if source == target:
+    sys.exit("Already installed. Run install from a newly extracted bundle to update.")
+if any(c in str(base) for c in '\n\r'):
+    sys.exit("Unsupported data directory.")
+subprocess.run([source/"flow", "--check"],check=True)
+entry.parent.mkdir(parents=True, exist_ok=True)
+exe = str(target/"flow").replace("%","%%")
+for char in ('\\','"', '$', '`'):
+    exe = exe.replace(char, '\\'+char)
+exe = exe.replace('\\', '\\\\')
+with tempfile.TemporaryDirectory(dir=base) as tmp:
+    stage = Path(tmp)/"new"
+    backup = Path(tmp)/"old"
+    stage.mkdir()
+    for item in (source/"FILES").read_text().splitlines():
+        if Path(item).name != item or item in (".","..") or (source/item).is_symlink():
+            sys.exit("Invalid bundle entry")
+        shutil.copy2(source/item,stage/item)
+    (stage/marker).touch()
+    menu = Path(tmp)/"menu"
+    menu.write_text(f"""[Desktop Entry]
+Type=Application
+Name=Flow
+Exec="{exe}"
+Icon=utilities-system-monitor
+Terminal=false
+Categories=Utility;
+X-Flow-Portable=true
+""")
+    if target.exists():
+        target.rename(backup)
+    try:
+        stage.rename(target)
+        menu.replace(entry)
+    except BaseException:
+        if not stage.exists():
+            target.rename(stage)
+        if backup.exists():
+            backup.rename(target)
+        raise
+print(f"Open Flow in your applications menu or run {target}/flow")

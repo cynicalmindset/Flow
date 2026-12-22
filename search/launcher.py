@@ -334,9 +334,12 @@ class Search(Gtk.Window):
         )
         self.items += [
             Item("Files", "Browse", HOME, "Browse home folder"),
-            Item("GitHub", "Browse", None, "Repositories, issues and pull requests"),
         ]
+        if os.path.isfile("/usr/bin/rofi") and os.path.isfile("/usr/bin/gh"):
+            self.items.append(Item("GitHub", "Browse", None, "Repositories, issues and pull requests"))
         try:
+            if not self.get_display().__class__.__name__.startswith("X11"):
+                raise ValueError("Window listing requires X11")
             gi.require_version("Wnck", "3.0")
             from gi.repository import Wnck
 
@@ -358,8 +361,13 @@ class Search(Gtk.Window):
         css.load_from_path(str(BASE / "launcher.css"))
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(), css, 600)
         display = Gdk.Display.get_default()
-        _, x, y = display.get_default_seat().get_pointer().get_position()
-        self.monitor = display.get_monitor_at_point(x, y).get_workarea()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        seat = display.get_default_seat()
+        pointer = seat.get_pointer() if seat else None
+        if pointer and display.__class__.__name__.startswith("X11"):
+            _, x, y = pointer.get_position()
+            monitor = display.get_monitor_at_point(x, y) or monitor
+        self.monitor = monitor.get_workarea()
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         root.set_name("shell")
         self.add(root)
@@ -444,7 +452,9 @@ class Search(Gtk.Window):
     def layout(self):
         expanded = self.current is not None
         self.side.set_visible(expanded)
-        width = min(self.monitor.width - 16, 724 if expanded else 458)
+        width = 724 if expanded else 458
+        if self.monitor.width > 16:
+            width = min(self.monitor.width - 16, width)
         self.set_size_request(width, -1)
         self.scroll.set_size_request(
             260, 345 if expanded else 42 * min(5, max(1, len(self.results)))
@@ -600,7 +610,7 @@ class Search(Gtk.Window):
 
     def reveal(self):
         if self.path():
-            self.launch(["/usr/bin/nemo", str(self.path().parent)])
+            self.launch(["/usr/bin/xdg-open", str(self.path().parent)])
 
     def run_action(self, app, action):
         app.launch_action(action, None)
@@ -635,7 +645,7 @@ class Search(Gtk.Window):
 
     def open_folder(self):
         if self.path():
-            self.launch(["/usr/bin/nemo", str(self.path())])
+            self.launch(["/usr/bin/xdg-open", str(self.path())])
 
     def browse(self):
         if self.path():

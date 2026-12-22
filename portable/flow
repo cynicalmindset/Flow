@@ -1,0 +1,169 @@
+#!/usr/bin/python3
+"""Flow desktop companion for X11 and Wayland."""
+import sys
+import subprocess
+import time
+from pathlib import Path
+from threading import Thread
+
+try:
+    import gi
+    import psutil
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gtk, Gdk, Gio, GLib, Pango
+except (ImportError, ValueError) as exc:
+    sys.exit(f"{exc}. Install GTK 3, PyGObject and psutil as described in README.md.")
+
+BASE = Path(__file__).resolve().parent
+sys.path.insert(0, str(BASE))
+import jobs
+
+
+def remaining(deadline, now):
+    seconds = max(0, int(deadline - now + .999))
+    return f"{seconds // 60:02}:{seconds % 60:02}"
+
+
+def snapshot():
+    mem = psutil.virtual_memory()
+    power = getattr(psutil, "sensors_battery", lambda: None)()
+    battery = f"   ·   Battery {power.percent:.0f}%" if power else ""
+    stats = f"CPU {psutil.cpu_percent(interval=0.15):.0f}%   ·   RAM {mem.percent:.0f}%{battery}"
+    rows = jobs.collect()
+    labels = []
+    for row in rows[:3]:
+        pct = row.get("pct")
+        labels.append(str(row["name"]) + (f"   {pct:.0f}%" if pct is not None else ""))
+    return stats, "\n".join(labels) or "No active jobs"
+
+
+class Panel(Gtk.ApplicationWindow):
+    __gtype_name__ = "FlowDesktopPanel"
+
+    def __init__(self, app):
+        super().__init__(application=app, title="Flow")
+        self.set_name("flow")
+        self.set_keep_above(True)
+        self.set_resizable(False)
+        self.deadline = None
+        self.busy = self.closed = False
+        self.connect("destroy", self.cleanup)
+        self.connect("key-press-event", self.key)
+        css = Gtk.CssProvider()
+        css.load_from_data(b"""
+            #flow {background:#151824;color:#edf1fe;}
+            #flow button {background:#262b3e;color:#edf1fe;border:0;
+                border-radius:12px;box-shadow:none;text-shadow:none;padding:6px 12px;}
+            #flow button:hover {background:#39415b;}
+            #flow #focus {background:#b5f584;color:#142518;font-weight:bold;}
+            #flow #clock {font-size:16px;font-weight:bold;}
+            #flow #jobs {color:#bdc6dc;}
+        """)
+        Gtk.StyleContext.add_provider_for_screen(self.get_screen(), css, 600)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=10)
+        self.add(root)
+        bar = Gtk.Box(spacing=8)
+        root.pack_start(bar, False, False, 0)
+        self.toggle = Gtk.ToggleButton(label="Flow  ▾")
+        self.toggle.connect("toggled", self.expand)
+        bar.add(self.toggle)
+        self.clock = Gtk.Label(name="clock")
+        bar.pack_start(self.clock, True, True, 8)
+        search = Gtk.Button(label="Search")
+        search.connect("clicked", self.search)
+        bar.add(search)
+        self.drawer = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN,
+                                   transition_duration=200)
+        root.add(self.drawer)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=6)
+        self.drawer.add(body)
+        self.stats = Gtk.Label(label="Checking system…")
+        body.add(self.stats)
+        self.focus = Gtk.Button(label="Start 25 min focus", name="focus")
+        self.focus.connect("clicked", self.timer)
+        body.add(self.focus)
+        body.add(Gtk.Label(label="Live jobs", xalign=0))
+        self.tasks = Gtk.Label(name="jobs", xalign=0, max_width_chars=40,
+                               ellipsize=Pango.EllipsizeMode.END)
+        body.add(self.tasks)
+        self.tick()
+        self.source = GLib.timeout_add_seconds(1, self.tick)
+        self.show_all()
+        if self.get_display().__class__.__name__.startswith("X11"):
+            area = self.get_display().get_monitor_at_window(self.get_window()).get_workarea()
+            self.move(area.x+(area.width-self.get_size()[0])//2, area.y)
+
+    def cleanup(self, *_):
+        self.closed = True
+        GLib.source_remove(self.source)
+
+    def key(self, _, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.toggle.set_active(False)
+            return True
+        return False
+
+    def search(self, *_):
+        subprocess.Popen([sys.executable, str(BASE / "launcher.py")])
+
+    def expand(self, button):
+        opened = button.get_active()
+        button.set_label("Flow  ▴" if opened else "Flow  ▾")
+        self.drawer.set_reveal_child(opened)
+        if opened:
+            self.refresh()
+
+    def timer(self, *_):
+        self.deadline = None if self.deadline else time.monotonic()+1500
+        self.tick()
+
+    def tick(self):
+        now = time.monotonic()
+        if self.deadline and now >= self.deadline:
+            self.deadline = None
+            self.get_application().send_notification("focus", Gio.Notification.new("Focus session complete"))
+        text = remaining(self.deadline, now) if self.deadline else time.strftime("%H:%M")
+        self.clock.set_text(text)
+        self.focus.set_label("Stop focus" if self.deadline else "Start 25 min focus")
+        if self.drawer.get_reveal_child() and not self.busy and now >= getattr(self, "next_read", 0):
+            self.refresh()
+        return True
+
+    def refresh(self):
+        if self.busy:
+            return
+        self.busy = True
+        self.next_read = time.monotonic()+3
+        Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        try:
+            values = snapshot()
+        except (OSError, psutil.Error, ValueError, TypeError, KeyError, AttributeError):
+            values = ("System data unavailable", "Retrying…")
+        GLib.idle_add(self.render, *values)
+
+    def render(self, stats, tasks):
+        self.busy = False
+        if not self.closed:
+            self.stats.set_text(stats)
+            self.tasks.set_text(tasks)
+        return False
+
+
+def activate(app):
+    window = app.get_active_window() or Panel(app)
+    window.present()
+
+
+if __name__ == "__main__":
+    if "--check" in sys.argv:
+        import launcher
+        print(snapshot()[0])
+        sys.exit(0)
+    if not Gtk.init_check()[0]:
+        sys.exit("Open Flow from a graphical Linux desktop.")
+    app = Gtk.Application(application_id="io.github.cynicalmindset.Flow")
+    app.connect("activate", activate)
+    sys.exit(app.run(sys.argv))

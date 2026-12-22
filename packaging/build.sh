@@ -9,7 +9,8 @@ export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/n
 for name in flow-notch flow-search; do
     root=$tmp/$name
     mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/applications" "$root/usr/share/doc/$name"
-    cp README.md "$root/usr/share/doc/$name/"
+    cp README.md GUIDE.md "$root/usr/share/doc/$name/"
+    sed -i 's|(assets/|(https://raw.githubusercontent.com/cynicalmindset/Flow/main/assets/|g; s|(.github/|(https://github.com/cynicalmindset/Flow/blob/main/.github/|g' "$root/usr/share/doc/$name/README.md"
     if [ "$name" = flow-notch ]; then
         dir=/usr/share/cinnamon/extensions/flow@potato
         mkdir -p "$root$dir"
@@ -30,7 +31,7 @@ for name in flow-notch flow-search; do
         title="Flow Search"
         icon=system-search
         exec=flow-search
-        depends="python3 (>= 3.10), python3-gi, gir1.2-gtk-3.0, gir1.2-gdkpixbuf-2.0, rofi (>= 1.7), xdg-utils, nemo, poppler-utils, tzdata"
+        depends="python3 (>= 3.10), python3-gi, gir1.2-gtk-3.0, gir1.2-gdkpixbuf-2.0, rofi (>= 1.7), xdg-utils, poppler-utils, tzdata"
         suggests="flow-notch, gh, gir1.2-wnck-3.0, flatpak, alacritty"
         desc="Optional GTK application launcher with file and application previews"
     fi

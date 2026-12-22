@@ -1,6 +1,4 @@
-import json, os, subprocess, time
-import psutil, dbus, sys, socket
-from pathlib import Path
+import json, dbus, sys
 
 def pick_buds(objects):
     candidates = []
@@ -65,9 +63,13 @@ if '--radio' in sys.argv:
     print(json.dumps(radio()))
     sys.exit()
 
+# The compact Bluetooth check exits before loading system monitors.
+import os, subprocess, time, psutil, socket
+from pathlib import Path
+
 def link():
     try:
-        lines = subprocess.check_output(['nmcli','-t','-e','no','-f','DEVICE,STATE,CONNECTION','device'],timeout=1, text=True,env=dict(os.environ,LC_ALL='C'))
+        lines = subprocess.check_output(['nmcli','-t','-e','no','-f','DEVICE,STATE,CONNECTION','device'],timeout=1, stderr=subprocess.DEVNULL, text=True,env=dict(os.environ,LC_ALL='C'))
         for line in lines.splitlines():
             dev,state,name = line.split(':',2)
             if dev != 'lo' and state == 'connected':

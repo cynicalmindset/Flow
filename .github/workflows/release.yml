@@ -3,6 +3,7 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -15,10 +16,10 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-gi python3-dbus gir1.2-gtk-3.0 rofi
+          sudo apt-get install -y python3-gi python3-psutil python3-dbus gir1.2-gtk-3.0 rofi xvfb xauth
       - name: Check packages
         run: |
-          ./tests/check.sh
+          FLOW_GUI_TEST=1 ./tests/check.sh
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
           fi
@@ -26,9 +27,29 @@ jobs:
         with:
           name: flow-packages
           path: dist/
+  portable:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['archlinux:base', 'fedora:latest']
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Install desktop test dependencies
+        run: |
+          if command -v pacman >/dev/null; then
+            pacman -Syu --noconfirm --needed git tar gzip python-gobject python-psutil gtk3 xdg-utils xorg-server-xvfb xorg-xauth ttf-dejavu
+          else
+            dnf install -y git tar gzip python3-gobject python3-psutil gtk3 xdg-utils xorg-x11-server-Xvfb xorg-x11-xauth dejavu-sans-fonts
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: FLOW_GUI_TEST=1 ./tests/portable.sh
   draft:
     if: github.ref_type == 'tag'
-    needs: build
+    needs: [build, portable]
     permissions:
       contents: write
     runs-on: ubuntu-24.04
@@ -42,4 +63,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd dist && sha256sum -c SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Flow $GITHUB_REF_NAME" --generate-notes
+          gh release create "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS dist/*.tar.gz dist/*.tar.gz.sha256 --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Flow $GITHUB_REF_NAME" --generate-notes
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir downloaded
+          (cd downloaded && sha256sum -c ../dist/SHA256SUMS ../dist/*.tar.gz.sha256)

@@ -1,0 +1,46 @@
+#!/usr/bin/python3
+import dbus, time, statistics, psutil
+try:
+    bus = dbus.SessionBus()
+    shell = dbus.Interface(bus.get_object('org.Cinnamon','/org/Cinnamon'),'org.Cinnamon')
+except dbus.DBusException:
+    raise SystemExit('Cannot reach Cinnamon. Run in your desktop terminal.')
+pid = int(dbus.Interface(bus.get_object('org.freedesktop.DBus','/org/freedesktop/DBus'),'org.freedesktop.DBus').GetConnectionUnixProcessID('org.Cinnamon'))
+proc = psutil.Process(pid)
+uid = 'flow@potato'
+def active():
+    return uid in shell.GetRunningXletUUIDs('extension')
+def switch(on):
+    method = 'enableExtension' if on else 'disableExtension'
+    ok, result = shell.Eval("imports.ui.extensionSystem."+method+"('flow@potato')")
+    if not ok:
+        raise SystemExit('Cinnamon refused the switch. '+result)
+    for _ in range(50):
+        time.sleep(.1)
+        if active() == on:
+            return
+    raise SystemExit('Switch timed out. Use Start Flow to restore it.')
+def sample():
+    time.sleep(3)
+    values = []
+    for _ in range(9):
+        values.append(proc.memory_full_info().uss / 1048576)
+        time.sleep(.3)
+    return statistics.median(values)
+if not active():
+    raise SystemExit('Start Flow first.')
+print('Flow will briefly disappear. Keep the desktop idle for 20 seconds.')
+before = sample()
+try:
+    switch(False)
+    off = sample()
+finally:
+    if not active():
+        switch(True)
+after = sample()
+print(f'Cinnamon private RAM in MiB with Flow {before:.1f}, without {off:.1f}, restored {after:.1f}')
+a,b = before-off,after-off
+if min(a,b)<=0 or max(a,b)>2*min(a,b):
+    print('No reliable estimate. Cinnamon can retain memory after unloading Flow.')
+else:
+    print(f'Approximate extra private RAM while Flow is idle: {(a+b)/2:.1f} MiB. Excludes helper processes.')

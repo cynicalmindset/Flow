@@ -36,3 +36,10 @@ launcher.Gtk.CssProvider().load_from_path(str(launcher.BASE/'launcher.css'))
 assert launcher.rank([launcher.Item('Flow','App',None)],'flo')
 PY
 (cd dist && sha256sum -c SHA256SUMS)
+node tests/runtime.js "$core/extension.js"
+for mode in '' '--radio' '--dev'; do
+    HOME="$tmp" timeout 10 /usr/bin/python3 "$core/pulse.py" $mode > "$tmp/sample"
+    /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); assert "bt" in d and ("cpu" in d or sys.argv[1]=="--radio")' "$mode" < "$tmp/sample"
+done
+/usr/bin/python3 tests/download.py
+./tests/portable.sh
