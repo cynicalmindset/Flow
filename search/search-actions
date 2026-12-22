@@ -1,0 +1,15 @@
+#!/usr/bin/python3
+import os
+from pathlib import Path
+actions = {
+    'filebrowser': 'Files',
+    'github': 'GitHub',
+    'projects': 'Projects',
+    'window': 'Windows',
+    'drun': 'Applications',
+}
+if os.getenv('ROFI_RETV','0') == '0':
+    for mode, label in actions.items():
+        print(label + '\0info\x1f' + mode + '\x1fmeta\x1fbrowse ' + label)
+elif os.getenv('ROFI_RETV') == '1' and os.getenv('ROFI_INFO') in actions:
+    Path(os.environ['FLOW_PICK']).write_text(os.environ['ROFI_INFO'])

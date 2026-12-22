@@ -1,0 +1,11 @@
+#!/bin/sh
+base=$(dirname "$(readlink -f "$0")")
+log="${XDG_CACHE_HOME:-$HOME/.cache}/flow-notch.log"
+mkdir -p "$(dirname "$log")"
+if "$base/activate" >"$log" 2>&1; then
+    notify-send "Flow is active" "Move to the top center to expand."
+else
+    zenity --error --title="Flow could not start" --no-markup --text="$(tail -c 650 "$log")
+Details in $log"
+    exit 1
+fi

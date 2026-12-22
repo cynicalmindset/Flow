@@ -1,0 +1,68 @@
+* {
+    font: "Noto Sans 10.5";
+    background-color: transparent;
+    text-color: #f6f6f6;
+    border-color: #404040;
+    spacing: 0px;
+    padding: 0px;
+    margin: 0px;
+    border: 0px;
+}
+window {
+    width: 458px;
+    location: north;
+    anchor: north;
+    y-offset: 24%;
+    background-color: #101010f7;
+    border: 1px;
+    border-color: #393939;
+    border-radius: 16px;
+}
+mainbox { children: [ inputbar, message, listview ]; }
+inputbar {
+    children: [ entry, icon-search ];
+    padding: 11px 15px 11px 17px;
+    spacing: 10px;
+}
+icon-search {
+    filename: "/usr/share/flow-search/magnifier.svg";
+    size: 19px;
+    expand: false;
+    vertical-align: 0.5;
+}
+entry {
+    expand: true;
+    horizontal-align: 0.0;
+    font: "Noto Sans 13";
+    placeholder: "Search…";
+    placeholder-color: #999999;
+    vertical-align: 0.5;
+    cursor-color: #ffffff;
+}
+listview {
+    require-input: true;
+    lines: 5;
+    columns: 1;
+    fixed-height: false;
+    dynamic: true;
+    margin: 0px 7px;
+    padding: 7px 0px 7px;
+    border: 1px 0px 0px;
+    border-color: #303030;
+    spacing: 2px;
+    scrollbar: false;
+}
+element {
+    padding: 7px 10px;
+    border-radius: 9px;
+    children: [ element-text ];
+}
+element selected { background-color: #303030; text-color: #ffffff; }
+element-text { horizontal-align: 0.0; vertical-align: 0.5; text-color: inherit; highlight: bold; }
+mode-switcher { padding: 0px 7px 6px; spacing: 4px; }
+button { font: "Noto Sans Medium 9"; padding: 7px; border-radius: 10px; text-color: #aaaaaa; horizontal-align: 0.5; }
+button selected { background-color: #eeeeee; text-color: #101010; }
+message { padding: 6px 17px; }
+textbox { text-color: #bbbbbb; }
+@media (max-width: 490px) { window { width: 92%; } entry { font: "Noto Sans 12"; } }
+@media (max-height: 800px) { listview { lines: 4; } window { y-offset: 15%; } }

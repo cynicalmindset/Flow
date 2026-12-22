@@ -1,0 +1,41 @@
+#!/usr/bin/python3
+"""Enable, reload or disable Flow without modifying Cinnamon panels."""
+import argparse
+import time
+import dbus
+from gi.repository import Gio
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--undo', action='store_true', help='disable Flow for this user')
+args = parser.parse_args()
+uid = 'flow@potato'
+settings = Gio.Settings.new('org.cinnamon')
+key = 'enabled-extensions'
+enabled = list(settings.get_strv(key))
+
+def save(values):
+    if not settings.set_strv(key, values):
+        raise SystemExit('Cannot change Cinnamon extension settings')
+    Gio.Settings.sync()
+
+if args.undo:
+    save([e for e in enabled if e.lstrip('!') != uid])
+    raise SystemExit(0)
+bus = dbus.SessionBus()
+if not bus.name_has_owner('org.Cinnamon'):
+    raise SystemExit('Run this from your Cinnamon desktop session.')
+shell = dbus.Interface(bus.get_object('org.Cinnamon','/org/Cinnamon'),'org.Cinnamon')
+def running():
+    return uid in shell.GetRunningXletUUIDs('extension')
+if running():
+    shell.ReloadXlet(uid,'EXTENSION')
+elif not any(e.lstrip('!') == uid for e in enabled):
+    save(enabled + [uid])
+for _ in range(40):
+    time.sleep(.25)
+    if running():
+        print('Flow is active.')
+        break
+else:
+    save([e for e in settings.get_strv(key) if e.lstrip('!') != uid])
+    raise SystemExit('Flow failed to load. Check Cinnamon Looking Glass logs.')

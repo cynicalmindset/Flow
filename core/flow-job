@@ -1,0 +1,48 @@
+#!/usr/bin/python3
+"""Run a foreground job with an elapsed timer or byte-based progress in Flow."""
+import argparse
+import json
+import time
+import subprocess
+from pathlib import Path
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--name")
+parser.add_argument("--file", type=Path)
+parser.add_argument("--total", type=int, help="expected output size in bytes")
+parser.add_argument("command", nargs=argparse.REMAINDER)
+a = parser.parse_args()
+if a.command[:1] == ["--"]:
+    a.command.pop(0)
+if not a.command:
+    parser.error("provide a command")
+if a.total is not None and (a.total <= 0 or not a.file):
+    parser.error("--total requires --file and a positive size")
+folder = Path.home() / ".cache" / "flow-jobs"
+folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+child = subprocess.Popen(a.command)
+record = folder / f"{child.pid}.json"
+try:
+    record.write_text(
+        json.dumps(
+            dict(
+                name=a.name or Path(a.command[0]).name,
+                pid=child.pid,
+                start=time.time(),
+                file=str(a.file.absolute()) if a.file else None,
+                total=a.total,
+            )
+        )
+    )
+    code = child.wait()
+    if code > 0 and code not in (130, 143):
+        try:
+            (folder / "last-failure").touch()
+        except OSError:
+            pass
+    raise SystemExit(code)
+except KeyboardInterrupt:
+    child.wait()
+    raise SystemExit(130)
+finally:
+    record.unlink(missing_ok=True)

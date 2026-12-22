@@ -1,0 +1,112 @@
+import json, os, subprocess, time
+import psutil, dbus, sys, socket
+from pathlib import Path
+
+def radio():
+    try:
+        tree = dbus.SystemBus().get_object('org.bluez','/',introspect=False)
+        objects = tree.GetManagedObjects(dbus_interface='org.freedesktop.DBus.ObjectManager',timeout=1)
+        devices = []
+        powered = False
+        for entry in objects.values():
+            powered |= bool(entry.get('org.bluez.Adapter1',{}).get('Powered'))
+            device = entry.get('org.bluez.Device1',{})
+            if device.get('Connected'):
+                charge = entry.get('org.bluez.Battery1',{}).get('Percentage')
+                devices.append(str(device.get('Alias','Device')) + (f' {charge}%' if charge is not None else ''))
+        return ' · '.join(devices) or ('On · idle' if powered else 'Off')
+    except Exception:
+        return 'Unavailable'
+
+def link():
+    try:
+        lines = subprocess.check_output(['nmcli','-t','-e','no','-f','DEVICE,STATE,CONNECTION','device'],timeout=1, text=True,env=dict(os.environ,LC_ALL='C'))
+        for line in lines.splitlines():
+            dev,state,name = line.split(':',2)
+            if dev != 'lo' and state == 'connected':
+                return name,dev
+        return 'Offline',None
+    except Exception:
+        return 'Unavailable',None
+
+def agents():
+    names = set()
+    for proc in psutil.process_iter(['name','uids','cmdline']):
+        info = proc.info
+        if not info['uids'] or info['uids'].real != os.getuid():
+            continue
+        name = info['name'] or ''
+        args = info['cmdline'] or []
+        if name in ('node','bun') and len(args)>1:
+            name = os.path.basename(args[1])
+        if name in ('claude','codex','gemini','aider','opencode','cursor-agent','cagent','copilot'):
+            names.add(name)
+    return ', '.join(sorted(names)) or 'None detected'
+
+def branch(cwd):
+    root = Path(cwd)
+    for directory in (root,*root.parents):
+        if directory in (Path.home(),Path('/')):
+            break
+        dot=directory/'.git'
+        head=dot/'HEAD'
+        try:
+            if dot.is_file():
+                with dot.open() as f:line=f.readline(4096).strip()
+                if line.startswith('gitdir: '):head=directory/line[8:]/'HEAD'
+            if head.is_file():
+                with head.open() as fp:
+                    ref=fp.readline(256).strip()
+                return dict(root=str(directory),label=directory.name+'   /   '+(ref[16:] if ref.startswith('ref: refs/heads/') else ref[:8]),ref=ref)
+        except OSError:
+            pass
+
+def developer(dev):
+    ports={}
+    projects=[]
+    top=(0,'—')
+    try:
+        for c in psutil.net_connections('tcp'):
+            if c.status=='LISTEN' and c.pid:
+                ports.setdefault(c.pid,set()).add(c.laddr.port)
+    except (OSError,psutil.Error):
+        pass
+    services=[]
+    for proc in psutil.process_iter(['name','uids','memory_info']):
+        info=proc.info
+        if not info['uids'] or info['uids'].real!=os.getuid():
+            continue
+        name=info['name'] or '?'
+        if info['memory_info']:
+            top=max(top,(info['memory_info'].rss,name))
+        for port in ports.get(proc.pid,()):
+            services.append((port,name))
+        if proc.pid in ports or name in ('zsh','bash','node','bun','codex','claude','nvim','python3','go','cargo'):
+            try:
+                repo=branch(proc.cwd())
+                if repo and repo not in projects:
+                    projects.append(repo)
+            except (OSError,psutil.Error):
+                pass
+    try:
+        ip=next((a.address for a in psutil.net_if_addrs().get(dev,[]) if a.family==socket.AF_INET),'')
+    except OSError:
+        ip=''
+    return dict(ports=sorted(set(services)),repos=projects,ip=ip,
+                top=f'{top[1]}   ·   {top[0]/1048576:.0f} MB')
+
+network,dev=link()
+net=psutil.net_io_counters()
+bat=psutil.sensors_battery()
+ram=psutil.virtual_memory()
+disk=psutil.disk_usage(os.path.expanduser('~'))
+try:
+    temp=max((t.current for k,items in psutil.sensors_temperatures().items() if k in ('coretemp','k10temp','zenpower') for t in items),default=None)
+except OSError:
+    temp=None
+extra=developer(dev) if '--dev' in sys.argv else {}
+print(json.dumps(dict(cpu=psutil.cpu_percent(.12),ram=ram.percent,used=round(ram.used/2**30,1),
+    free=round(disk.free/2**30,1),disk=disk.percent,rx=net.bytes_recv,tx=net.bytes_sent,
+    temp=f'{temp:.0f}°C' if temp else '—',uptime=int((time.time()-psutil.boot_time())/60),
+    time=time.monotonic(),battery=(f'{bat.percent:.0f}%'+(' · AC' if bat.power_plugged else ' · battery')) if bat else 'Unavailable',
+    bt=radio(),network=network,agents=agents(),**extra)))

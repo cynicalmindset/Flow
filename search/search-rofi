@@ -1,0 +1,36 @@
+#!/bin/sh
+base=$(dirname "$(readlink -f "$0")")
+pidfile="${XDG_RUNTIME_DIR:-$HOME/.cache}/flow-search.pid"
+if [ -r "$pidfile" ]; then
+    pid=$(cat "$pidfile")
+    case "$pid" in
+        ''|*[!0-9]*) ;;
+        *) if [ "$(readlink "/proc/$pid/exe")" = /usr/bin/rofi ] &&
+              tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$pidfile"; then
+               kill -TERM "$pid" && exit 0
+           fi ;;
+    esac
+fi
+requested="${1:-}"
+set -- -no-config -theme "$base/search.rasi" -pid "$pidfile" \
+    -kb-cancel 'Escape,Control+g,Control+bracketleft,Super_L,Super_R' \
+    -matching fuzzy -sorting-method fzf -sort -no-show-icons \
+    -display-drun Apps -display-window Windows -display-projects Projects \
+    -display-github GitHub -display-filebrowser Files \
+    -drun-display-format '{name}' -window-format '{c}   {t}'
+FLOW_PICK=$(mktemp "${XDG_RUNTIME_DIR:-$HOME/.cache}/flow-mode.XXXXXXXX") || exit 1
+export FLOW_PICK
+trap 'rm -f "$FLOW_PICK"' EXIT
+if [ "$requested" = github ]; then
+    printf github > "$FLOW_PICK"
+else
+/usr/bin/rofi "$@" -modes combi -show combi \
+    -combi-modes "drun,window,projects:$base/projects,browse:$base/search-actions" \
+    -display-browse Browse -combi-display-format '{text}    <span size="small" alpha="65%">{mode}</span>'
+fi
+case "$(cat "$FLOW_PICK")" in
+    github|filebrowser|projects|window|drun) mode=$(cat "$FLOW_PICK");;
+    *) exit 0;;
+esac
+/usr/bin/rofi "$@" -modes "drun,window,projects:$base/projects,github:$base/github,filebrowser" \
+    -show "$mode" -sidebar-mode -theme-str 'listview { require-input: false; } mainbox { children: [ inputbar, mode-switcher, message, listview ]; } entry { placeholder: "Filter results"; }'

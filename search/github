@@ -1,0 +1,120 @@
+#!/usr/bin/python3
+"""Flow Search GitHub mode. No tokens or API responses are stored by Flow."""
+import os,json,re,subprocess,sys,textwrap
+from urllib.parse import urlencode
+
+def clean(value):
+    return ' '.join(''.join(c if c.isprintable() else ' ' for c in str(value or '')).split())
+
+def row(label,action='',icon='go-next'):
+    print(clean(label)+'\0icon\x1f'+icon+('\x1finfo\x1f'+action if action else '\x1fnonselectable\x1ftrue'))
+
+def api(endpoint):
+    r=subprocess.run(['/usr/bin/gh','api','--hostname','github.com','--method','GET',endpoint],
+        capture_output=True,timeout=9,env=dict(os.environ,GH_PROMPT_DISABLED='1',GH_PAGER='cat'))
+    if r.returncode:
+        raise RuntimeError('GitHub unavailable. Check your connection or sign in.')
+    return json.loads(r.stdout)
+
+def spawn(*args):
+    subprocess.Popen(args,start_new_session=True,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+def home():
+    row('My repositories','repos:1','folder')
+    row('Pull requests   ·   Review requested','review:1','emblem-important')
+    row('My open pull requests','prs:1','folder')
+    row('Issues assigned to me','assigned:1','task-due')
+    row('Starred repositories','stars:1','starred')
+    row('Connect GitHub   ·   Sign in with browser','login','system-users')
+
+def valid(repo):
+    return re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',repo) and not any(p in ('.','..') for p in repo.split('/'))
+
+def browse(action):
+    if action=='home':
+        home()
+        return
+    if action=='login':
+        spawn('/usr/bin/alacritty','-e','/usr/bin/gh','auth','login','--hostname','github.com','--web')
+        return
+    parts=action.split(':')
+    op=parts[0]
+    if op=='web' and valid(parts[1]) and (len(parts)==2 or (len(parts)==4 and parts[2] in ('issues','pull') and parts[3].isdigit())):
+        spawn('/usr/bin/xdg-open','https://github.com/'+'/'.join(parts[1:]))
+        return
+    if op=='repo' and valid(parts[1]):
+        repo=parts[1]
+        row('‹   GitHub','home','go-previous')
+        row(repo+'   ·   Open on GitHub','web:'+repo,'web-browser')
+        row('Open pull requests','pulls:1:'+repo)
+        row('Open issues','issues:1:'+repo)
+        row('Recent commits','commits:1:'+repo)
+        row('Branches','branches:1:'+repo)
+        return
+    if op=='detail' and valid(parts[1]) and parts[2].isdigit():
+        repo,n=parts[1:3]
+        item=api(f'repos/{repo}/issues/{n}')
+        kind='pull' if 'pull_request' in item else 'issues'
+        row('‹   Back to results',':'.join(parts[3:]),'go-previous')
+        row('#'+n+'   '+item['title'],'web:'+repo+':'+kind+':'+n,'web-browser')
+        row(repo+'   ·   '+item['user']['login']+'   ·   '+item['state']+'   ·   '+str(item['comments'])+' comments')
+        for line in textwrap.wrap(clean(item.get('body'))[:2400] or 'No description',62):
+            row(line,'','text-x-generic')
+        return
+    page=int(parts[1])
+    if not 1<=page<=10000: raise ValueError()
+    repo=parts[2] if len(parts)>2 else ''
+    query={'review':'is:pr review-requested:@me','prs':'is:pr author:@me','assigned':'is:issue assignee:@me'}
+    size=30
+    params={'page':page,'per_page':size}
+    if op in ('repos','stars'):
+        endpoint='user/repos' if op=='repos' else 'user/starred'
+        if op=='repos': params['sort']='pushed'
+    elif op in query:
+        endpoint='search/issues'
+        params.update(q=query[op]+' is:open',sort='updated')
+    elif valid(repo) and op in ('issues','pulls','commits','branches'):
+        if op=='issues':
+            endpoint='search/issues'
+            params.update(q='repo:'+repo+' is:issue is:open',sort='updated')
+        else: endpoint='repos/'+repo+'/'+op
+    else: raise ValueError()
+    data=api(endpoint+'?'+urlencode(params))
+    items=data['items'] if isinstance(data,dict) else data
+    row('‹   '+(repo or 'GitHub'),'repo:'+repo if repo else 'home','go-previous')
+    def move(n): return op+':'+str(n)+(':'+repo if repo else '')
+    if page>1: row('Previous page',move(page-1),'go-up')
+    if not items: row('No results on this page')
+    for obj in items:
+        if op in ('repos','stars'):
+            name=obj['full_name']
+            if valid(name): row(name+('   ·   Private' if obj.get('private') else ''),'repo:'+name,'folder')
+        elif op=='commits':
+            sha=obj['sha']
+            if re.fullmatch('[a-f0-9]{40}',sha):
+                row(sha[:7]+'   '+obj['commit']['message'].split('\n')[0],'commit:'+repo+':'+sha,'text-x-generic')
+        elif op=='branches':
+            row(obj['name']+'   ·   '+obj['commit']['sha'][:7],'repo:'+repo,'folder')
+        else:
+            name=repo or '/'.join(obj['repository_url'].split('/')[-2:])
+            if valid(name):
+                n=str(obj['number'])
+                row(name+'   #'+n+'   '+obj['title'],'detail:'+name+':'+n+':'+action,'text-x-generic')
+    if len(items)==size: row('Next page   ›',move(page+1),'go-down')
+
+def main():
+    action=os.getenv('ROFI_INFO','home') if os.getenv('ROFI_RETV')=='1' else 'home'
+    if action.startswith('commit:'):
+        _,repo,sha=action.split(':')
+        if valid(repo) and re.fullmatch('[a-f0-9]{40}',sha):
+            spawn('/usr/bin/xdg-open',f'https://github.com/{repo}/commit/{sha}')
+        return
+    if action!='login' and not action.startswith('web:'):
+        print('\0no-custom\x1ftrue')
+    try: browse(action)
+    except (RuntimeError,subprocess.TimeoutExpired,OSError,KeyError,ValueError,IndexError,TypeError):
+        row('‹   GitHub','home','go-previous')
+        row('Cannot load GitHub data   ·   Retry',action,'view-refresh')
+        row('Connect GitHub   ·   Sign in with browser','login','system-users')
+
+if __name__=='__main__': main()

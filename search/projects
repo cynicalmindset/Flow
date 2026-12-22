@@ -1,0 +1,21 @@
+#!/usr/bin/python3
+import os,subprocess,shutil
+from pathlib import Path
+home=Path.home()
+def projects():
+    ignore={'node_modules','vendor','build','dist','target','anaconda3','Music','Pictures','Videos','Downloads','VirtualBox VMs','homelab-share'}
+    for root,dirs,files in os.walk(home):
+        p=Path(root)
+        if p!=home and ('.git' in dirs or '.git' in files):
+            yield str(p.relative_to(home))
+        depth=len(p.relative_to(home).parts)
+        dirs[:]=[d for d in dirs if depth<3 and not d.startswith('.') and d not in ignore and not (p/d).is_symlink()]
+if __name__=='__main__':
+    choices=sorted(set(projects()),key=str.casefold)
+    if os.getenv('ROFI_RETV','0')=='0':
+        for rel in choices:
+            if any(ord(c)<32 for c in rel): continue
+            print(f'{Path(rel).name}    ~/{Path(rel).parent}\0icon\x1ffolder\x1finfo\x1f{rel}')
+    elif os.getenv('ROFI_RETV')=='1' and os.getenv('ROFI_INFO') in choices:
+        with open(os.devnull,'wb') as sink:
+            subprocess.Popen([shutil.which("zed") or "/usr/bin/xdg-open",home/os.environ['ROFI_INFO']],start_new_session=True,stdout=sink,stderr=sink,stdin=subprocess.DEVNULL)

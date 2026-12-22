@@ -1,0 +1,45 @@
+name: Package Flow
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-gi python3-dbus gir1.2-gtk-3.0 rofi
+      - name: Check packages
+        run: |
+          ./tests/check.sh
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-packages
+          path: dist/
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: flow-packages
+          path: dist
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Flow $GITHUB_REF_NAME" --generate-notes
