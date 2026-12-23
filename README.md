@@ -4,6 +4,19 @@ Search apps and files, start a focus session, and check on a build or download w
 
 **0.2.1 preview** · [Choose an edition](#choose-an-edition) · [Install Desktop](#install-flow-desktop) · [Install Notch](#install-flow-notch) · [Test results](#verification)
 
+## Where are the .deb files?
+
+**Local builds go in `dist/`** inside the Flow project folder. If you cloned Flow into `~/Flow`, look in `~/Flow/dist/`.
+
+| Package | File |
+| --- | --- |
+| Flow Notch for Cinnamon 6.6 | `dist/flow-notch_0.2.1_all.deb` |
+| Optional Flow Search launcher | `dist/flow-search_0.2.1_all.deb` |
+
+**Downloading from GitHub?** Open [Releases](https://github.com/cynicalmindset/Flow/releases) and expand **Assets** under the matching version. For the [verified install steps](#install-flow-notch), download both packages and `SHA256SUMS`. If the release is missing, run `./packaging/build.sh` from the project folder to create them. Git clones and source ZIPs omit `dist/`.
+
+For Ubuntu with GNOME, Arch or Fedora, see [Flow Desktop](#install-flow-desktop).
+
 [![Meet Flow for Cinnamon. Select this preview to open the video.](assets/flow-preview.jpg)](assets/Flow-Upgrade.mp4?raw=true)
 
 **[▶ Watch the one-minute Flow Notch demo](assets/Flow-Upgrade.mp4?raw=true)** · [Detailed guide](GUIDE.md) · [Privacy and storage](GUIDE.md#privacy-and-storage)
