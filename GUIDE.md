@@ -35,28 +35,33 @@ Older desktop shortcuts may still point to the old directory. Use the new applic
 | --- | --- |
 | Hover over the top centre | Expand Home. Move away to collapse |
 | Click an app icon | Activate or cycle its windows |
-| Hover an app for three seconds | Show sampled CPU share and resident memory including child processes |
-| Scroll the app row | Switch app pages |
+| Hover an app for about a second | Show sampled CPU share and resident memory including child processes |
+| Scroll the app row or click the page counter | Switch app pages |
+| Click the clock | Open Calendar on today’s date |
+| Select a dashboard tab | Switch pages. Left and right arrows move between focused tabs. |
 | Click the lock in the expanded top row | Keep Flow open for screenshots. Click again to restore hover behaviour |
-| Click Pip or press Super + K | Open the command palette |
+| Press Super + K | Open the command palette |
 | Arrow keys, Enter, Escape | Select, run or dismiss a command |
 | Left or right Super alone | Open Search when installed and the shortcut is available |
 | Super + Shift + Z | Open Zed if installed on PATH |
-| Click the progress ring after Pip | Inspect jobs and page through active work |
+| Click the progress ring in the app strip | Inspect jobs and page through active work |
 
-The focused app stays in colour. Inactive icons are grey. The red dot marks the highest combined CPU and memory share among running apps. Shared memory can be counted more than once. Battery information in the compact row currently expects Linux BAT0. The expanded system page uses psutil. Dates, focus streaks and clocks use India Standard Time with AM/PM.
+Select **Apps** on Home to see apps with open windows. Click a row to switch to that app or cycle its windows. CPU is a share of total processor capacity. Memory sums resident memory across the app and its child processes. A dash means no measurement is available.
 
-Plugging in your laptop lights up the notch with animated flames and embers, even at full charge. Unplugging turns them off. Flow leaves your system power profile unchanged.
+Open Tools or a detail page for the app strip and job indicators. The focused app stays in colour. Inactive icons are grey. The red dot marks the highest combined CPU and memory share among running apps. Shared memory can be counted more than once. The app row reads system batteries from Linux power supplies, excluding peripheral batteries. It weights multiple packs by full energy when available. The System page uses psutil. Dates, focus streaks and clocks use India Standard Time with 12-hour clocks and AM/PM.
 
-Pip watches the pointer, sleeps after a minute without pointer movement, wakes on movement, bounces on hover and runs during tracked work. A failed wrapped command or a newly detected failed GitHub Actions check triggers a short angry reaction.
+The closed notch is 208 × 32 and shows only the 12-hour clock and red dots. Hover to see the status graphics on Home.
 
-![Pip showing Codex working, done and failed](assets/pip-codex.gif)
+- The ring shows battery charge. A bolt means charging. A red centre warns at 15% or less. No ring appears without a battery reading.
+- The down and up arrows fill independently with transfer speed on a logarithmic scale up to 64 MiB/s. Dim arrows mean no sample. Flow follows the lowest-metric IPv4 default route, falling back to combined non-loopback traffic when there is no IPv4 default.
+- The chip fills with total CPU load and turns red at 80%. CPU and network counters are sampled about once a second.
+- Up to three open apps appear with the focused app first. A red bar below them tracks the first active job. A moving segment means the job has no known percentage. Open Apps or Jobs for the full list.
 
-Pip holds animated dots during local Codex turns, a checkmark for 20 seconds on completion, or a red warning on an explicit failure. Cancellation clears the sign. Flow checks recent Codex session event headers every two seconds, without displaying prompts or replies. It checks the 16 most recently modified session files from the last 30 minutes. A silent or remote session can be missed, and a session interrupted without a closing event may appear busy until it expires. The lock controls hover collapse only and resets when the extension reloads.
+Click the battery or arrows to open System. Click the chip to highlight the highest CPU user, or the largest resident memory user when no app uses at least 1% CPU. Click the app icons to open active jobs or, when none are running, the Apps list. Red dots stay still when Cinnamon animations are off. The lock resets when the extension reloads.
 
-### Home calendar and account usage
+### Calendar and account usage
 
-Hover over Flow to see the monthly activity calendar and three small account rings in its top-right corner. Pick a date to see active hours, developer-tool time and the two most-used apps. Chevrons browse months and Today jumps back. Grey shading indicates recorded activity, with stronger levels at two and six hours. A white date is selected. The streak counts consecutive days with non-idle foreground activity in IST, including yesterday if today has no data yet. This is independent of the focus timer and is not a timesheet. ActivityWatch must already have recorded the period.
+Choose **Calendar** to see a full month beside the selected day. The three account rings sit under the daily summary. Pick a date to see active hours, developer-tool time and the two most-used apps. Chevrons browse months and Today jumps back. Grey shading indicates recorded activity, with stronger levels at two and six hours. A white date is selected. The streak counts consecutive days with non-idle foreground activity in IST, including yesterday if today has no data yet. This is independent of the focus timer and is not a timesheet. ActivityWatch must already have recorded the period.
 
 Each ring shows the lowest reported remaining percentage, with grey for unavailable data. Hover for a quick reading. Select a ring to see the available windows, remaining amounts and reset times. Sign in through the provider's own CLI. After authentication, return to the ring and press Refresh. With no CLI installed, Open web goes to the provider page instead. Browser sign-in alone does not feed data to Flow.
 
@@ -64,20 +69,44 @@ Each ring shows the lowest reported remaining percentage, with grey for unavaila
 - **Claude** uses Claude Code. After signing in choose **Start Claude + sync**. This starts a session with a temporary status line. After a response it saves only the supplied five-hour and weekly quota fields in `~/.cache/flow-claude-usage.json`. It does not replace global Claude settings. Limits depend on the plan and client version.
 - **Antigravity** uses `agy usage --json`. The available groups and windows depend on the account and CLI version. API-key sessions may not expose quota information.
 
-Flow requests CLI usage when Home is visible, with a two-minute refresh interval. CLI clients can contact their own providers using existing sessions. Flow does not request passwords, store access tokens or send prompts. An unavailable reading does not mean the limit is exhausted. Account sign-in opens a terminal and requires your participation.
+Flow requests CLI usage when Calendar is visible, with a two-minute refresh interval. CLI clients can contact their own providers using existing sessions. Flow does not request passwords, store access tokens or send prompts. An unavailable reading does not mean the limit is exhausted. Account sign-in opens a terminal and requires your participation.
+
+### Tools
+
+Choose **Tools** for System, Activity, Clipboard, Jobs, File shelf, Developer, LeetCode and Commands. From a dashboard, **‹ Tools** returns to that list. Press **Super+K** for commands including Terminal and Zed.
 
 ### Focus, clipboard and shelf
 
-- Choose 15, 25, 30, 45, 60 or 90 minutes before starting. Completing a session adds at most one streak day per IST date. Stopping early gives no credit.
+- Click the timer or **Change duration** to choose 15, 25, 30, 45, 60 or 90 minutes. Choose **Start focus**. The red dot tracks elapsed time. Pause or resume on Home or through Super+K. The timer saves the time left when paused. Completing a session adds at most one streak day per IST date. Stopping early gives no credit.
 - Open **Clipboard** to save text manually or enable automatic history. History is off initially, holds five text clips in memory, and skips entries longer than 65,536 characters. Search clips from the palette or click an entry to copy it. Clear empties history and leaves the system clipboard unchanged. Pause history before copying sensitive information.
-- Drag local files towards Flow, then drop them in the shelf. Alternatively use **File shelf → Add**. Drag rows out to another app. The shelf holds up to 50 local file references. Removing a reference does not delete the original. Drag support depends on the desktop session.
-- The Home grid also opens audio, battery, Bluetooth, network, activity and Cinnamon settings. The LeetCode tile opens the next contest or the contest list.
+- Drag local files towards Flow, then drop them in the shelf. Alternatively use **File shelf → Add**. Drag rows out to another app. The shelf holds up to 50 local file references. Undo or Ctrl+Z restores the previous list after adding, removing or clearing links while the shelf stays open. Originals stay in place. Drag support depends on the desktop session.
+- The LeetCode tile opens the next contest or the contest list.
+
+### Quick controls
+
+On Home, click the round Wi-Fi or Bluetooth icon to switch the radio on or off. Turning it off disconnects devices immediately. Click the name or chevron to see connection details. Use **Controls → Ethernet** for wired connections.
+
+Drag or scroll the Sound and Brightness sliders on Home. Choose **Mute** to silence the current output. Select **Brightness** to see presets or **Sound** to switch audio outputs.
+
+Open **Controls** from a device name on Home, or use the network, Bluetooth or laptop cards under **Tools → System**. The battery and earbud indicators also open controls. Click **Home** to return. Pin the notch to keep it open while changing devices. Output shows the volume slider and Display shows brightness. Use **Settings** for the current device category. The list refreshes every three seconds while idle.
+
+| Control | What you can do |
+| --- | --- |
+| Sound | Drag or scroll from 0 to 100%, mute and unmute, or select the default output. Applications pinned to another output can stay there. |
+| Brightness | Drag or scroll from 1 to 100% on displays supported by Cinnamon’s power service. Choose **Display** for 20%, 40%, 70% and 100% presets. External monitors may lack this control. |
+| Wi-Fi | Turn Wi-Fi on or off, scan nearby networks, view signal strength, connect or disconnect. Flow supports visible open networks, personal WPA networks and compatible saved profiles. Enterprise networks need a configured profile. |
+| Ethernet | Connect or disconnect an interface managed by NetworkManager. Disconnecting can interrupt downloads and remote sessions. |
+| Bluetooth | Turn the adapter on or off and connect or disconnect previously paired devices. Initial pairing requires a separate pairing tool. |
+
+The panel uses the first wireless and Bluetooth adapters. On a manual installation, install `pulseaudio-utils`, `network-manager`, `bluez` and `python3-dbus`. Hardware switches and system permissions still apply. **N/A** means the service could not provide a value.
+
+The masked Wi-Fi field sends a password through a private input pipe. Flow clears the field and passes new profiles to NetworkManager, which can save credentials for reconnection. A system authorization prompt or a captive portal may still appear.
 
 ### Downloads, builds and long jobs
 
 Flow checks Cinnamon window progress and samples local processes approximately every two seconds. It looks for active partial files across directories, known transfer and build commands, and recent home-directory writes by connected processes. Chromium-family browser databases can supply the total for a matching in-progress file. Detection is best effort. Private, sandboxed or short-lived transfers can be missed and other network writes can look like downloads.
 
-A measured percentage fills the ring to the right of Pip. A spinning arc means the total is unknown. Flow can show elapsed time or transferred bytes instead. For a job that does not expose progress, wrap it explicitly.
+A measured percentage fills the ring in the app strip. A spinning arc means the total is unknown. Flow can show elapsed time or transferred bytes instead. For a job that does not expose progress, wrap it explicitly.
 
 ```sh
 flow-job --name "Build" -- make -j4
@@ -118,6 +147,8 @@ ActivityWatch is optional. Flow reads the local SQLite database for foreground a
 
 ### Flow Search controls
 
+Filter with **All**, **Apps**, **Files**, **Projects** or **Windows** using Ctrl+1 through Ctrl+5. Windows is available on X11. Select a category with an empty search to browse its entries. Use Ctrl+1 to return to all categories.
+
 Start typing to show results and an automatic preview. Use the arrow keys to move, Enter to open, Ctrl + L for home, Alt + Up for the parent folder, Ctrl + Enter to reveal an item, and Escape to close. Type a full path or a path beginning with `~/` to browse beyond the bounded index. Type `files ` followed by a name to narrow the search.
 
 - Files show paths, size, modification time and supported text, image or first-page PDF previews. Folder trees are depth- and length-limited.
@@ -131,7 +162,7 @@ Flow runs locally. It reads the current user's process information, open file pa
 
 | Location | Purpose |
 | --- | --- |
-| `~/.local/share/flow/focus.json` | Focus duration, end time, streak and last contest alert |
+| `~/.local/share/flow/focus.json` | Focus duration, end time, paused time remaining, streak and last contest alert |
 | `~/.cache/flow-jobs/` | Temporary wrapped-job metadata and failure timestamp |
 | `~/.cache/flow-contests.json` | Last successful public contest schedule |
 | `$XDG_RUNTIME_DIR/flow-shelf.json` | File shelf references for this login session |
@@ -160,7 +191,7 @@ Tests check syntax, Rofi theme parsing, archive extraction and basic helper beha
 
 | Source | Contents |
 | --- | --- |
-| [core](core/) | Notch, Pip, Cinnamon metadata, styles, widgets, activation and background helpers |
+| [core](core/) | Notch, Cinnamon metadata, styles, widgets, activation and background helpers |
 | [search](search/) | Optional GTK launcher, previews, app history, GitHub browser and Rofi fallback |
 | [packaging](packaging/) | Debian build script and package metadata |
 | [tests](tests/) | Smoke checks |

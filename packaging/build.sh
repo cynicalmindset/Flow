@@ -20,7 +20,7 @@ for name in flow-notch flow-search; do
         title="Start Flow"
         icon=preferences-desktop-display
         exec="$dir/start"
-        depends="cinnamon (>= 6.6), python3 (>= 3.10), python3-psutil, tzdata, python3-dbus, python3-gi, gir1.2-gtk-3.0, libnotify-bin, zenity, xdg-utils, fonts-noto-core"
+        depends="cinnamon (>= 6.6), python3 (>= 3.10), python3-psutil, pulseaudio-utils, network-manager, bluez, tzdata, python3-dbus, python3-gi, gir1.2-gtk-3.0, libnotify-bin, zenity, xdg-utils, fonts-noto-core"
         suggests="flow-search, gh, git, docker.io, blueman, gnome-system-monitor, network-manager-gnome"
         desc="Top-center Cinnamon notch with an app switcher, focus timer and job tracking"
     else

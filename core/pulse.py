@@ -142,20 +142,37 @@ def developer(dev):
     except OSError:
         ip=''
     return dict(ports=sorted(set(services)),repos=projects,ip=ip,
-                top=f'{top[1]}   ·   {top[0]/1048576:.0f} MB')
+                top=f'{top[1]}   ·   {top[0]/1048576:.0f} MiB')
 
 network,dev=link()
-net=psutil.net_io_counters()
-bat=psutil.sensors_battery()
+extra=developer(dev) if '--dev' in sys.argv else {}
+try:
+    bat=psutil.sensors_battery()
+except (OSError, ValueError, AttributeError):
+    bat=None
+battery='Unavailable'
+if bat and 0 <= bat.percent <= 100:
+    source='' if bat.power_plugged is None else (' · AC' if bat.power_plugged else ' · battery')
+    battery=f'{bat.percent:.0f}%'+source
+cpu=psutil.cpu_percent(.2)
+# Linux guest times are already counted in user and nice.
+ticks=psutil.cpu_times()
+total=sum(ticks)-ticks.guest-ticks.guest_nice
+busy=total-ticks.idle-ticks.iowait
+interfaces=psutil.net_io_counters(pernic=True)
+stamp=time.monotonic()
+traffic={name:[v.bytes_recv,v.bytes_sent] for name,v in interfaces.items()
+         if name != 'lo' and (not dev or name == dev)}
+rx=sum(pair[0] for pair in traffic.values())
+tx=sum(pair[1] for pair in traffic.values())
 ram=psutil.virtual_memory()
 disk=psutil.disk_usage(os.path.expanduser('~'))
 try:
     temp=max((t.current for k,items in psutil.sensors_temperatures().items() if k in ('coretemp','k10temp','zenpower') for t in items),default=None)
 except OSError:
     temp=None
-extra=developer(dev) if '--dev' in sys.argv else {}
-print(json.dumps(dict(cpu=psutil.cpu_percent(.12),ram=ram.percent,used=round(ram.used/2**30,1),
-    free=round(disk.free/2**30,1),disk=disk.percent,rx=net.bytes_recv,tx=net.bytes_sent,
+print(json.dumps(dict(cpu=cpu,total=total,busy=busy,ram=ram.percent,used=round((ram.total-ram.available)/2**30,1),
+    free=round(disk.free/2**30,1),disk=disk.percent,rx=rx,tx=tx,interfaces=sorted(traffic),
     temp=f'{temp:.0f}°C' if temp else '—',uptime=int((time.time()-psutil.boot_time())/60),
-    time=time.monotonic(),battery=(f'{bat.percent:.0f}%'+(' · AC' if bat.power_plugged else ' · battery')) if bat else 'Unavailable',
+    time=stamp,battery=battery,
     **radio(),network=network,agents=agents(),**extra)))

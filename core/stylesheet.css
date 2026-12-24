@@ -1,7 +1,8 @@
-.flow-shell { font-family: "Noto Sans"; background-color: #000000; background-gradient-direction: vertical; background-gradient-start: #100405; background-gradient-end: #000000; border-radius: 0px 0px 27px 27px; }
+.flow-shell { font-family: "Noto Sans"; background-color: #050506; border-radius: 0px 0px 14px 14px; }
+.flow-glance { font-size: 13px; font-weight: 600; color: #fafafa; text-align: center; }
 .flow-tile, .flow-action, .flow-tab, .flow-selected {
-    background-color: #151515;
-    border: 1px solid #151515;
+    background-color: #191918;
+    border: 1px solid #262625;
     border-radius: 16px;
     color: #dedede;
     font-size: 12px;
@@ -9,15 +10,15 @@
 }
 .flow-tile:hover, .flow-action:hover { background-color: #2a2a2a; border-color: #313131; }
 .flow-action { border-radius: 12px; }
-.flow-tab, .flow-selected { border-radius: 15px; }
+.flow-tab, .flow-selected { border-radius: 11px; }
 .flow-tab { background-color: transparent; border-color: transparent; color: #a7a7a7; }
 .flow-tab:hover { color: #ffffff; }
-.flow-selected { background-color: #313131; border-color: #313131; color: #ffffff; }
+.flow-selected { background-color: #f2f1ed; border-color: #f2f1ed; color: #101010; }
 .flow-icon { padding: 4px; border-radius: 10px; }
 .flow-icon:hover { background-color: #474747; }
 .flow-handle { border-radius: 14px; background-color: transparent; }
 .flow-handle:hover { background-color: #242424; }
-.flow-control { background-color: #181818; transition-duration: 150ms; border-radius: 15px; }
+.flow-control { background-color: #1a1a1a; transition-duration: 150ms; border-radius: 15px; }
 .flow-control:hover { background-color: #242424; }
 .flow-control:active { background-color: #2a2a2a; }
 .flow-start, .flow-tools { border-radius: 16px; font-size: 12px; font-weight: bold; color: white; }
@@ -26,14 +27,14 @@
 
 .flow-start { background-color: #f5f5f5; color: #101010; }
 .flow-start:hover { background-color: #d6d6d6; }
-.flow-charge, .flow-charge-low { padding: 4px 6px; color: #f5f5f5; font-size: 14px; font-weight: bold; }
+.flow-charge, .flow-charge-low { padding: 4px 6px; color: #f5f5f5; font-size: 13px; font-weight: bold; }
 .flow-charge-low { color: #ff454f; }
 .flow-query { padding: 6px 14px; border-radius: 12px; background-color: #202020; color: white; font-size: 15px; }
 .flow-day { border-radius: 8px; font-size: 12px; font-weight: 600; color: #dedede; }
 .flow-empty { color: #929292; }
 .flow-short { background-color: #303030; }
 .flow-medium { background-color: #505050; color: #ffffff; }
-.flow-long { background-color: #848484; color: #ffffff; }
+.flow-long { background-color: #666663; color: #ffffff; }
 .flow-day:hover { background-color: #666666; color: white; }
 .flow-picked, .flow-picked:hover { background-color: #fafafa; color: #101010; }
 .flow-ring { background-color: transparent; color: #e5e5e5; border-radius: 15px; font-size: 10px; font-weight: bold; padding: 0px; }
@@ -41,17 +42,102 @@
 .flow-ring-hint { background-color: #2b2b2b; color: #fafafa; font-size: 11px; padding: 7px 10px; border-radius: 9px; }
 
 /* External power connected. */
-.flow-powered .flow-control, .flow-powered .flow-tile {
-    background-color: #1d1110;
-    border: 1px solid #492019;
+.flow-powered .flow-charge { color: #ff7166; }
+
+/* Control Center */
+.flow-levels, .flow-segments {
+    background-color: #1c1c1b;
+    border-radius: 18px;
 }
-.flow-powered .flow-control:hover, .flow-powered .flow-tile:hover {
-    background-color: #321712;
-    border-color: #ac4321;
+.flow-segments { border-radius: 13px; }
+.slider.flow-level {
+    color: #ffffff;
+    -slider-height: 10px;
+    -slider-handle-radius: 10px;
+    -slider-border-width: 0px;
+    -slider-background-color: #494948;
+    -slider-border-color: #494948;
+    -slider-active-background-color: #edede9;
+    -slider-active-border-color: #edede9;
 }
-.flow-powered .flow-start {
-    background-color: #ff7338;
-    border-color: #ffae62;
-    color: #210800;
+.flow-segment, .flow-segment-on, .flow-accent, .flow-device, .flow-device-on {
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 10px;
+    color: #d1d0cb;
+    transition-duration: 110ms;
 }
-.flow-powered .flow-charge { color: #ffbd89; }
+.flow-segment:hover { background-color: #30302f; color: white; }
+.flow-segment-on { background-color: #f2f1ed; color: #111111; }
+.flow-accent { background-color: #bf2921; color: white; border-radius: 15px; }
+.flow-accent:hover { background-color: #d13228; }
+.flow-device { background-color: #1d1d1c; }
+.flow-device:hover { background-color: #343433; }
+.flow-device-on { background-color: #3c2524; border: 1px solid #874039; }
+.flow-device-on:hover { background-color: #51302d; }
+.flow-device:active, .flow-device-on:active { background-color: #61312c; }
+.flow-action:focus, .flow-segment:focus, .flow-segment-on:focus,
+.flow-device:focus, .flow-device-on:focus, .flow-accent:focus {
+    border: 2px solid #fffaf1;
+}
+
+.flow-radio, .flow-radio-on {
+    border-radius: 18px;
+    background-color: #414140;
+    transition-duration: 120ms;
+}
+.flow-radio-on { background-color: #2868d8; }
+.flow-radio:hover { background-color: #545451; }
+.flow-radio-on:hover { background-color: #397fff; }
+.flow-detail { border-radius: 13px; background-color: transparent; }
+.flow-detail:hover { background-color: #303036; }
+.flow-radio:focus, .flow-radio-on:focus, .flow-detail:focus, .flow-control:focus {
+    border: 2px solid #fffaf1;
+}
+.flow-radio:active, .flow-radio-on:active, .flow-detail:active { background-color: #59302d; }
+
+.flow-pager, .flow-timer {
+    color: #e9e9e4;
+    background-color: #1c1c1a;
+    border-radius: 12px;
+    font-family: monospace;
+    font-weight: bold;
+    font-size: 12px;
+    padding: 0 8px;
+}
+.flow-timer { color: #fff8f6; background-color: #52221f; }
+.flow-pager:hover, .flow-timer:hover { background-color: #383835; }
+.flow-active-app { background-color: #373735; }
+.flow-tab:focus, .flow-selected:focus, .flow-pager:focus, .flow-small-clock:focus,
+.flow-icon:focus, .flow-timer:focus, .flow-tools:focus { border: 1px solid #e55a50; }
+
+/* Dashboard surfaces */
+.flow-surface, .flow-focus-card, .flow-duration {
+    background-color: #191919;
+    border-radius: 22px;
+}
+.flow-focus-card {
+    background-gradient-direction: vertical;
+    background-gradient-start: #141e30;
+    background-gradient-end: #121417;
+}
+.flow-duration { background-color: #272725; border: 1px solid #454441; }
+.flow-transparent, .flow-time {
+    background-color: transparent;
+    color: #fffaf5;
+    border-radius: 14px;
+}
+.flow-time { font-size: 31px; font-weight: 500; }
+.flow-time:hover { color: #93bbff; }
+.flow-soft, .flow-launch, .flow-small-clock {
+    color: #efefeb;
+    font-weight: 600;
+    font-size: 12px;
+    background-color: #282827;
+    border-radius: 15px;
+}
+.flow-launch { background-color: #191919; border-radius: 17px; }
+.flow-small-clock { background-color: transparent; padding: 0 6px; font-size: 13px; }
+.flow-soft:hover, .flow-small-clock:hover, .flow-launch:hover { background-color: #363634; }
+.flow-soft:active, .flow-launch:active { background-color: #454542; }
+.flow-time:focus, .flow-soft:focus, .flow-launch:focus { border: 1px solid #84b5ff; }

@@ -15,6 +15,7 @@ app="$XDG_DATA_HOME/flow-desktop"
 "$app/flow-job" -- /bin/true
 "$tmp/$name/install"
 test -x "$app/search"
+test -s "$app/flow-dots.svg"
 menu="$XDG_DATA_HOME/applications/io.github.cynicalmindset.Flow.desktop"
 if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$menu"; fi
 /usr/bin/python3 - "$menu" "$app" <<'PYTEST'

@@ -25,6 +25,7 @@ core="$tmp/flow-notch/usr/share/cinnamon/extensions/flow@potato"
 search="$tmp/flow-search/usr/share/flow-search"
 test -x "$core/activate"
 test -x "$search/search"
+test -s "$search/flow-dots.svg"
 test ! -f "$core/launcher.py"
 test ! -f "$search/extension.js"
 "$core/activate" --help >/dev/null
@@ -34,9 +35,17 @@ import launcher
 from pathlib import Path
 launcher.Gtk.CssProvider().load_from_path(str(launcher.BASE/'launcher.css'))
 assert launcher.rank([launcher.Item('Flow','App',None)],'flo')
+items=[launcher.Item('Flow',kind,None) for kind in ('App','Window','File','Folder','Project')]
+for scope,kinds in launcher.SCOPES.items():
+    assert launcher.search(items,'flow',scope)==[i for i in items if not kinds or i.kind in kinds]
+
 PY
 (cd dist && sha256sum -c SHA256SUMS)
 node tests/runtime.js "$core/extension.js"
+sh tests/cinnamon.sh "$core/extension.js"
+/usr/bin/python3 tests/session.py "$core"
+/usr/bin/python3 tests/metrics.py "$core/pulse.py"
+/usr/bin/python3 tests/controls.py "$core"
 for mode in '' '--radio' '--dev'; do
     HOME="$tmp" timeout 10 /usr/bin/python3 "$core/pulse.py" $mode > "$tmp/sample"
     /usr/bin/python3 -c 'import json,sys; d=json.load(sys.stdin); assert "bt" in d and ("cpu" in d or sys.argv[1]=="--radio")' "$mode" < "$tmp/sample"

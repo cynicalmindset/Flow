@@ -1,1 +1,9 @@
-{"uuid":"flow@potato","name":"Flow","description":"A proximity-sensitive app switcher and system monitor.","cinnamon-version":["6.6"]}
+{
+  "uuid": "flow@potato",
+  "name": "Flow",
+  "description": "App switcher, quick controls, focus timer and live system dashboards for Cinnamon.",
+  "cinnamon-version": [
+    "6.6"
+  ],
+  "url": "https://github.com/cynicalmindset/Flow"
+}

@@ -1,21 +1,32 @@
-window {background-color:#101010;color:#fafafa;font-family:"Noto Sans";font-size:13px;}
-#shell {border:1px solid #3b3b3b;border-radius:16px;background:#101010;}
+window {background-color:#0c0c0c;color:#fafafa;font-family:"Noto Sans";font-size:13px;}
+#shell {border:1px solid #393936;border-radius:22px;background:#0c0c0c;}
 entry {background:transparent;border:none;box-shadow:none;color:#fafafa;font-size:16px;min-height:28px;padding:0 4px;}
-entry selection, label selection {background:#555;color:white;}
+entry selection, label selection {background:#912922;color:white;}
 list, viewport, scrolledwindow {background:transparent;color:#ececec;border:none;}
 row {padding:0 4px;color:#eaeaea;border-radius:9px;}
 row:hover {background-color:#232323;}
-row:selected {background-color:#333;color:white;}
-#kind {color:#aaa;font-size:11px;}
+row:selected {background:#292927;box-shadow:inset 3px 0 #ff4b40;color:white;}
+#kind {font-family:monospace;color:#bab9b4;font-size:11px;}
 #title {color:white;font-weight:600;font-size:15px;}
-button {background:#262626;color:#eee;box-shadow:none;text-shadow:none;border:0;border-radius:8px;padding:5px 8px;min-height:18px;min-width:0;font-size:11px;}
+button {background:#262626;color:#eee;box-shadow:none;text-shadow:none;border:0;border-radius:12px;padding:7px 11px;min-height:18px;min-width:0;font-size:11px;}
 button:hover {background:#404040;}
 #danger {color:#ff6464;}
 scrollbar slider {background:#555;border-radius:5px;min-width:4px;}
 #flow-popup {background:transparent;}
 #tree {font-family:monospace;font-size:12px;}
 #description {color:#d0d0d0;font-size:12px;}
-#clock {color:#ededed;font-size:12px;font-weight:600;}
+#clock {font-family:monospace;color:#ededed;font-size:12px;font-weight:600;}
 button.flow-icon { padding: 0; min-width: 32px; min-height: 32px; border-radius: 10px; }
 button.flow-icon:focus { box-shadow: inset 0 0 0 1px #999; }
 #danger:disabled {color:#777;}
+
+
+#preview {background:#1a1a19;border-radius:16px;padding:14px;}
+#hints {color:#bdbdb7;font-size:11px;padding:11px 16px 13px;border-top:1px solid #292928;}
+row:selected #kind {color:#fffef8;}
+button:focus {box-shadow:inset 0 0 0 1px #f3f2ed;}
+
+#scopes {margin:0 12px 10px;padding:4px;background:#181817;border-radius:16px;}
+#scopes button {background:transparent;color:#c5c5bf;padding:5px 6px;}
+#scopes button:hover {background:#333330;color:#fff;}
+#scopes button:checked {color:#131312;background:#f3f2ec;font-weight:bold;}

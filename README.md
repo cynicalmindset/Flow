@@ -29,7 +29,7 @@ The video shows the Cinnamon edition. Flow Desktop opens in a smaller, movable w
 | --- | --- | --- |
 | Best for | GNOME, KDE Plasma, Xfce and other GTK-compatible desktops | Cinnamon 6.6 on Debian-based systems |
 | Interface | Compact window with a slide-down dashboard | Top-center notch that opens on hover |
-| Included | App and file search, 25-minute timer, CPU, RAM, battery and jobs | App switcher, Pip, focus controls, job tracking, clipboard shelf and advanced dashboards |
+| Included | App and file search, adjustable focus timer, CPU, RAM, battery and jobs | App switcher, system meters, focus controls, job tracking, clipboard shelf and advanced dashboards |
 | Install | Per-user Linux archive | Debian package with optional Flow Search |
 
 If you use Ubuntu, Arch or Fedora with their usual desktops, start with **Flow Desktop**. The full notch requires Cinnamon.
@@ -75,8 +75,8 @@ Open **Flow** from your apps menu. To try it without installing, run `./flow` in
 ### Everyday controls
 
 - Click **Flow ▾** to see system usage and jobs. Press **Esc** to collapse the dashboard.
-- Click **Start 25 min focus** to show the countdown in the compact bar. Click **Stop focus** to end early.
-- Click **Search**, type a name and press **Enter** to open a result.
+- Choose **10, 25 or 50 minutes** and start a focus session. The countdown stays visible when collapsed. Use **Pause**, **Resume** or **End** in the dashboard.
+- Click **Search** or press **Ctrl+K** while Flow has focus. Type a name, use the arrow keys and press **Enter**. **Ctrl+L** opens your home folder.
 - To track a command from the extracted folder, try `./flow-job --name "Demo" -- sleep 30`. Open the dashboard while it runs.
 
 On Wayland the compositor controls window placement and stacking. Listing open windows requires X11 and Wnck bindings. PDF previews use `pdftoppm`. GitHub browsing requires Rofi and GitHub CLI.
@@ -100,9 +100,18 @@ sudo apt install ./flow-notch_0.2.1_all.deb &&
 flow-notch
 ```
 
-Hover at the top center to expand. Click Pip or press **Super + K** for commands. If a panel covers Flow, enable auto-hide in Cinnamon panel settings.
+Hover at the top center to expand. Press **Super + K** for commands. If a panel covers Flow, enable auto-hide in Cinnamon panel settings.
 
-![Pip following the pointer](assets/pip.gif)
+### Quick controls in the notch
+
+Click **Sound**, **Brightness**, **Wi-Fi**, **Ethernet** or **Bluetooth** on Home. Drag or scroll either slider, mute audio or choose a different output. The tabs below the sliders let you switch connections without leaving Flow.
+
+- **Wi-Fi** — Toggle the radio, scan, select a network and enter its password in the notch. Click the active network to disconnect.
+- **Ethernet** — Connect or disconnect a wired interface.
+- **Bluetooth** — Toggle Bluetooth and connect or disconnect paired devices.
+
+Use **Refresh** after changing devices and **Back** to return. [Hardware support and limitations](GUIDE.md#quick-controls)
+
 
 For the optional launcher, run `sudo apt install ./flow-search_0.2.1_all.deb` and then `flow-notch` to refresh shortcuts. See the [controls and features](GUIDE.md#everyday-use).
 
@@ -111,8 +120,8 @@ For the optional launcher, run `sudo apt install ./flow-search_0.2.1_all.deb` an
 | Check | Result for this preview |
 | --- | --- |
 | Local Mint package tests | Passed archive extraction, checksums, damaged Debian file rejection, menu entry validation, Desktop install, upgrade and removal |
-| Desktop graphical smoke test | Window, focus timer, system stats and search passed in an offline VM using Mint GTK libraries and Broadway |
-| Cinnamon | APT simulation, helper tests and 100 simulated hover cycles passed. Live shell integration remains unverified |
+| Desktop graphical smoke test | Graphical checks for this revision require a desktop session or Xvfb. |
+| Cinnamon | Run the helper, page and interaction checks with tests/check.sh. Installed Cinnamon libraries enable additional widget property checks. Live desktop testing is separate. |
 | Ubuntu, Arch and Fedora | [CI tests](.github/workflows/release.yml) configured. Distribution runs and native X11 and Wayland sessions remain unverified |
 
 Run `./tests/portable.sh` from source for Desktop checks. With Xvfb, xvfb-run and xauth installed, run `FLOW_GUI_TEST=1 ./tests/portable.sh` to include graphical checks. For both editions run `./tests/check.sh` after installing the [test dependencies](GUIDE.md#build-from-source).

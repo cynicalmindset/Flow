@@ -115,7 +115,14 @@ def rank(items, query):
     return [r[2] for r in heapq.nsmallest(60, scored())]
 
 
-def search(items, query):
+SCOPES = {"All": None, "Apps": {"App"}, "Files": {"File", "Folder"},
+          "Projects": {"Project"}, "Windows": {"Window"}}
+
+
+def search(items, query, scope="All"):
+    kinds = SCOPES[scope]
+    if kinds:
+        items = [item for item in items if item.kind in kinds]
     if query.startswith(("/", "~/")) or query == "~":
         expanded = os.path.expanduser(query)
         folder, part = os.path.split(expanded if query != "~" else expanded + "/")
@@ -371,16 +378,16 @@ class Search(Gtk.Window):
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         root.set_name("shell")
         self.add(root)
-        top = Gtk.Box(spacing=8, margin=9)
+        top = Gtk.Box(spacing=12, margin=14)
         root.pack_start(top, False, False, 0)
         top.pack_start(
-            Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.MENU),
+            Gtk.Image.new_from_file(str(BASE / "flow-dots.svg")),
             False,
             False,
             0,
         )
         self.entry = Gtk.Entry()
-        self.entry.set_placeholder_text("Search…")
+        self.entry.set_placeholder_text("Apps, files or projects…")
         self.entry.set_tooltip_text("Ctrl+L · Browse files   /   Ctrl+Enter · Reveal")
         self.entry.connect("changed", self.changed)
         top.pack_start(self.entry, True, True, 0)
@@ -388,11 +395,24 @@ class Search(Gtk.Window):
         top.pack_start(self.clock_label, False, False, 0)
         self.update_clock()
         GLib.timeout_add_seconds(1, self.update_clock)
-        top.add(button("Files", lambda: self.entry.set_text("~/")))
+        top.add(button("Files", self.home))
+        self.scope = "All"
+        self.filters = {}
+        filters = Gtk.Box(spacing=4, homogeneous=True, name="scopes")
+        root.pack_start(filters, False, False, 0)
+        for index, name in enumerate(SCOPES):
+            if name == "Windows" and not display.__class__.__name__.startswith("X11"):
+                continue
+            option = Gtk.ToggleButton(label=name)
+            option.set_active(name == self.scope)
+            option.set_tooltip_text(f"Ctrl+{index+1}")
+            option.connect("clicked", lambda _, key=name: self.set_scope(key))
+            filters.add(option)
+            self.filters[name] = option
         self.body = Gtk.Box()
-        self.body.set_margin_bottom(6)
-        self.body.set_margin_start(6)
-        self.body.set_margin_end(6)
+        self.body.set_margin_bottom(10)
+        self.body.set_margin_start(10)
+        self.body.set_margin_end(10)
         root.pack_start(self.body, True, True, 0)
         self.rows = Gtk.ListBox()
         self.rows.set_activate_on_single_click(False)
@@ -403,6 +423,7 @@ class Search(Gtk.Window):
         self.scroll.add(self.rows)
         self.body.pack_start(self.scroll, True, True, 0)
         self.side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+        self.side.set_name("preview")
         self.side.set_size_request(280, -1)
         self.body.pack_start(self.side, False, False, 0)
         self.title_label = label("", "title")
@@ -427,11 +448,35 @@ class Search(Gtk.Window):
         self.remove_btn = button("Uninstall…", self.remove_app)
         self.remove_btn.set_name("danger")
         toolbar.pack_end(self.remove_btn, False, False, 0)
+        self.hints = Gtk.Label(name="hints", ellipsize=Pango.EllipsizeMode.END)
+        root.pack_end(self.hints, False, False, 0)
         self.show_all()
         self.changed()
         self.entry.grab_focus()
         self.present()
         threading.Thread(target=self.load_files, daemon=True).start()
+
+    def set_scope(self, scope):
+        if getattr(self, "syncing_scope", False):
+            return
+        self.scope = scope
+        self.syncing_scope = True
+        try:
+            for key, widget in self.filters.items():
+                widget.set_active(key == scope)
+        finally:
+            self.syncing_scope = False
+        if scope not in ("All", "Files") and self.entry.get_text().startswith(("/", "~/", "~")):
+            self.entry.set_text("")
+        self.entry.grab_focus()
+        self.entry.set_position(-1)
+        self.changed()
+
+    def home(self):
+        self.set_scope("Files")
+        self.entry.set_text("~/")
+        self.entry.grab_focus()
+        self.entry.set_position(-1)
 
     def update_clock(self):
         now = datetime.datetime.now(app_history.IST)
@@ -446,22 +491,22 @@ class Search(Gtk.Window):
 
     def add_items(self, items):
         self.items.extend(items)
-        if self.entry.get_text().strip() and not self.dialog:
+        if (self.entry.get_text().strip() or self.scope != "All") and not self.dialog:
             self.changed()
 
     def layout(self):
         expanded = self.current is not None
-        self.side.set_visible(expanded)
-        width = 724 if expanded else 458
+        self.side.set_visible(expanded and (self.monitor.width < 1 or self.monitor.width >= 720))
+        width = 798 if expanded else 546
         if self.monitor.width > 16:
             width = min(self.monitor.width - 16, width)
         self.set_size_request(width, -1)
         self.scroll.set_size_request(
-            260, 345 if expanded else 42 * min(5, max(1, len(self.results)))
+            260, min(max(96, self.monitor.height - 240), 368 if expanded else 48 * min(5, max(1, len(self.results))))
         )
         self.move(
             self.monitor.x + (self.monitor.width - width) // 2,
-            self.monitor.y + max(15, int(self.monitor.height * 0.2)),
+            self.monitor.y + max(12, min(int(self.monitor.height * 0.2), self.monitor.height - 560)),
         )
 
     def changed(self, *_):
@@ -470,12 +515,16 @@ class Search(Gtk.Window):
         self.current = None
         for row in self.rows.get_children():
             row.destroy()
-        self.results = search(self.items, query) if query else []
+        if query.startswith(("/", "~/")) and self.scope not in ("All", "Files"):
+            self.set_scope("Files")
+            return
+        browsing = bool(query) or self.scope != "All"
+        self.results = search(self.items, query, self.scope) if browsing else []
         for item in self.results:
             row = Gtk.ListBoxRow()
-            row.set_size_request(-1, 42)
+            row.set_size_request(-1, 48)
             row.item = item
-            box = Gtk.Box(spacing=10, margin_start=12, margin_end=12)
+            box = Gtk.Box(spacing=14, margin_start=14, margin_end=14)
             row.add(box)
             if item.kind == "App" and item.obj.get_icon():
                 icon = Gtk.Image.new_from_gicon(item.obj.get_icon(), Gtk.IconSize.MENU)
@@ -493,10 +542,17 @@ class Search(Gtk.Window):
             box.pack_end(label(item.kind, "kind"), False, False, 0)
             row.set_tooltip_text(item.hint)
             self.rows.add(row)
-        if query and not self.results:
-            self.rows.add(label("    No matches", "kind"))
+        if browsing and not self.results:
+            self.rows.add(label("    Nothing found. Try a shorter name.", "kind"))
+        if self.results:
+            hint = "↑ ↓   Select      Enter   Open      Ctrl+Enter   Reveal"
+        elif query:
+            hint = "Ctrl+L   Browse home      Esc   Close"
+        else:
+            hint = "Ctrl+L   Browse files      Esc   Close"
+        self.hints.set_text(hint)
         self.rows.show_all()
-        self.body.set_visible(bool(query))
+        self.body.set_visible(browsing)
         if self.results:
             index = (
                 self.results.index(old)
@@ -682,7 +738,11 @@ class Search(Gtk.Window):
     def key(self, _, event):
         key = event.keyval
         ctrl = event.state & Gdk.ModifierType.CONTROL_MASK
-        if key == Gdk.KEY_Escape:
+        if ctrl and Gdk.KEY_1 <= key <= Gdk.KEY_5:
+            scope = list(SCOPES)[key - Gdk.KEY_1]
+            if scope in self.filters:
+                self.set_scope(scope)
+        elif key == Gdk.KEY_Escape:
             self.destroy()
         elif (
             event.state & Gdk.ModifierType.MOD1_MASK
@@ -710,8 +770,7 @@ class Search(Gtk.Window):
             else:
                 self.open_item()
         elif ctrl and key == Gdk.KEY_l:
-            self.entry.set_text("~/")
-            self.entry.set_position(-1)
+            self.home()
         elif (
             key == Gdk.KEY_BackSpace
             and self.entry.get_text().endswith("/")

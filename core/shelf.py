@@ -21,9 +21,9 @@ class Shelf(Gtk.Window):
         self.set_keep_above(True)
         self.set_skip_taskbar_hint(True)
         self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
-        self.set_default_size(500, 300)
+        self.set_default_size(546, 350)
         self.set_resizable(False)
-        self.move(x-250, y)
+        self.move(x-273, y)
         self.connect('destroy', lambda *_: Gtk.main_quit())
         self.connect('key-press-event', self.key)
         try:
@@ -32,20 +32,25 @@ class Shelf(Gtk.Window):
             self.items = []
         css = Gtk.CssProvider()
         css.load_from_data(b"""
-        window { background:#050505; color:white; }
+        window { background:#0c0c0b; color:white; }
         button { background:#1a1a1a; color:#fff; border:none; border-radius:12px;
-                 padding:7px 12px; box-shadow:none; text-shadow:none; }
+                 padding:9px 14px; box-shadow:none; text-shadow:none; }
         button:hover { background:#323232; }
-        #drop { background:#1d1d1d; color:#f5f5f5; border:1px dashed #f5f5f5;
-                border-radius:14px; padding:15px; }
+        #drop { background:#1d1d1d; color:#f5f5f5; border:2px dotted #a6a69f;
+                border-radius:18px; padding:20px; }
         """)
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(), css, 600)
-        layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=14)
+        layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=18)
         self.add(layout)
         head = Gtk.Box(spacing=6)
         layout.pack_start(head, False, False, 0)
+        self.previous = None
         self.title_label = Gtk.Label(xalign=0)
         head.pack_start(self.title_label, True, True, 0)
+        self.undo_button = Gtk.Button(label='Undo')
+        self.undo_button.set_tooltip_text('Undo the last shelf change (Ctrl+Z)')
+        self.undo_button.connect('clicked', self.undo)
+        head.add(self.undo_button)
         for title, action in [('Add', self.choose), ('Clear', lambda *_: self.update([])),
                               ('Close', lambda *_: self.destroy())]:
             button = Gtk.Button(label=title)
@@ -68,6 +73,9 @@ class Shelf(Gtk.Window):
         self.render()
 
     def key(self, window, event):
+        if event.keyval == Gdk.KEY_z and event.state & Gdk.ModifierType.CONTROL_MASK:
+            self.undo()
+            return True
         if event.keyval == Gdk.KEY_Escape:
             self.destroy()
 
@@ -85,7 +93,16 @@ class Shelf(Gtk.Window):
             self.update(merge(self.items, incoming))
         Gtk.drag_finish(context, bool(incoming), False, timestamp)
 
-    def update(self, items):
+    def undo(self, *_):
+        if self.previous is not None:
+            items, self.previous = self.previous, None
+            self.update(items, remember=False)
+
+    def update(self, items, remember=True):
+        if items == self.items:
+            return
+        if remember:
+            self.previous = self.items[:]
         self.items = items
         self.render()
         try:
@@ -95,9 +112,12 @@ class Shelf(Gtk.Window):
             self.title_label.set_text('Shelf • changes unsaved')
 
     def render(self):
-        self.title_label.set_markup('<b>File shelf</b>   ·   '+str(len(self.items)))
+        self.undo_button.set_sensitive(self.previous is not None)
+        self.title_label.set_markup('<span foreground="#ff5147">⠿</span>  <b>File shelf</b>   ·   '+str(len(self.items)))
         for child in self.rows.get_children():
             child.destroy()
+        if not self.items:
+            self.rows.add(Gtk.Label(label='Your shelf is empty. Add a file or drop one above.', margin=20))
         for uri in self.items:
             file = Gio.File.new_for_uri(uri)
             row = Gtk.Box(spacing=6)

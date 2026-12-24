@@ -30,12 +30,17 @@ def snapshot():
     power = getattr(psutil, "sensors_battery", lambda: None)()
     battery = f"   ·   Battery {power.percent:.0f}%" if power else ""
     stats = f"CPU {psutil.cpu_percent(interval=0.15):.0f}%   ·   RAM {mem.percent:.0f}%{battery}"
-    rows = jobs.collect()
+    try:
+        rows = jobs.collect()
+    except (OSError, psutil.Error, ValueError):
+        return stats, "Job status unavailable", None
     labels = []
     for row in rows[:3]:
         pct = row.get("pct")
         labels.append(str(row["name"]) + (f"   {pct:.0f}%" if pct is not None else ""))
-    return stats, "\n".join(labels) or "No active jobs"
+    if len(rows) > 3:
+        labels.append(f"+ {len(rows)-3} more")
+    return stats, "\n".join(labels) or "No active jobs", rows[0].get("pct") if rows else None
 
 
 class Panel(Gtk.ApplicationWindow):
@@ -46,50 +51,96 @@ class Panel(Gtk.ApplicationWindow):
         self.set_name("flow")
         self.set_keep_above(True)
         self.set_resizable(False)
-        self.deadline = None
+        self.deadline = self.paused = None
+        self.minutes = 25
         self.busy = self.closed = False
         self.connect("destroy", self.cleanup)
         self.connect("key-press-event", self.key)
         css = Gtk.CssProvider()
         css.load_from_data(b"""
-            #flow {background:#151824;color:#edf1fe;}
-            #flow button {background:#262b3e;color:#edf1fe;border:0;
+            #flow {background:#0c0c0b;color:#f3f2ed;}
+            #flow button {background:#292928;color:#f3f2ed;border:0;
                 border-radius:12px;box-shadow:none;text-shadow:none;padding:6px 12px;}
-            #flow button:hover {background:#39415b;}
-            #flow #focus {background:#b5f584;color:#142518;font-weight:bold;}
-            #flow #clock {font-size:16px;font-weight:bold;}
-            #flow #jobs {color:#bdc6dc;}
+            #flow button:hover {background:#3c3c3a;}
+            #flow #focus {background:#f2f1ed;color:#111111;font-weight:bold;}
+            #flow #clock {font-family:monospace;font-size:18px;font-weight:bold;}
+            #flow #jobs {color:#c9c8c3;}
+            #flow #section {font-family:monospace;color:#c6c6be;font-size:11px;font-weight:bold;letter-spacing:1px;}
+            #flow #card {background:#1b1b1a;border-radius:18px;padding:16px;}
+            #flow #stats {font-weight:600;color:#e7e6df;}
+            #flow button:checked {background:#a82a23;color:white;}
+            #flow button:focus {box-shadow:inset 0 0 0 2px #f7f6f1;}
+            #flow #focus:hover {background:#deddd6;}
+            #flow #end:hover {background:#8c2822;}
+            #flow progressbar trough {min-height:5px;background:#3b3b39;border-radius:4px;}
+            #flow progressbar progress {min-height:5px;background:#ff493f;border-radius:4px;}
         """)
         Gtk.StyleContext.add_provider_for_screen(self.get_screen(), css, 600)
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=10)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9, margin=12)
         self.add(root)
         bar = Gtk.Box(spacing=8)
         root.pack_start(bar, False, False, 0)
-        self.toggle = Gtk.ToggleButton(label="Flow  ▾")
+        self.toggle = Gtk.ToggleButton(label="▾")
+        self.toggle.set_image(Gtk.Image.new_from_file(str(BASE / "flow-dots.svg")))
+        self.toggle.set_always_show_image(True)
+        self.toggle.get_accessible().set_name("Toggle Flow dashboard")
         self.toggle.connect("toggled", self.expand)
         bar.add(self.toggle)
         self.clock = Gtk.Label(name="clock")
         bar.pack_start(self.clock, True, True, 8)
         search = Gtk.Button(label="Search")
         search.connect("clicked", self.search)
+        search.set_tooltip_text("Find apps and files (Ctrl+K)")
         bar.add(search)
         self.drawer = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN,
                                    transition_duration=200)
         root.add(self.drawer)
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=6)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin=6)
         self.drawer.add(body)
-        self.stats = Gtk.Label(label="Checking system…")
-        body.add(self.stats)
-        self.focus = Gtk.Button(label="Start 25 min focus", name="focus")
+        self.session = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, name="card")
+        body.add(self.session)
+        self.heading = Gtk.Label(label="FOCUS", name="section", xalign=0)
+        self.session.add(self.heading)
+        self.presets = Gtk.Box(spacing=6, homogeneous=True)
+        self.session.add(self.presets)
+        group = None
+        for minutes in (10, 25, 50):
+            option = Gtk.RadioButton.new_with_label_from_widget(group, f"{minutes} min")
+            option.set_mode(False)
+            option.set_active(minutes == self.minutes)
+            option.connect("toggled", self.choose, minutes)
+            self.presets.add(option)
+            group = option
+        self.progress = Gtk.ProgressBar()
+        self.session.add(self.progress)
+        actions = Gtk.Box(spacing=6)
+        self.session.add(actions)
+        self.focus = Gtk.Button(name="focus")
         self.focus.connect("clicked", self.timer)
-        body.add(self.focus)
-        body.add(Gtk.Label(label="Live jobs", xalign=0))
-        self.tasks = Gtk.Label(name="jobs", xalign=0, max_width_chars=40,
-                               ellipsize=Pango.EllipsizeMode.END)
-        body.add(self.tasks)
-        self.tick()
+        actions.pack_start(self.focus, True, True, 0)
+        self.end = Gtk.Button(label="End", name="end")
+        self.end.connect("clicked", self.finish)
+        actions.add(self.end)
+        self.stats = Gtk.Label(label="Checking system…", name="stats", xalign=0)
+        monitor = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, name="card")
+        body.add(monitor)
+        line = Gtk.Box(spacing=8)
+        line.pack_start(Gtk.Label(label="SYSTEM", name="section", xalign=0), True, True, 0)
+        self.refresh_button = Gtk.Button(label="Refresh")
+        self.refresh_button.connect("clicked", lambda *_: self.refresh())
+        line.add(self.refresh_button)
+        monitor.add(line)
+        monitor.add(self.stats)
+        monitor.add(Gtk.Separator())
+        monitor.add(Gtk.Label(label="LIVE JOBS", name="section", xalign=0))
+        self.tasks = Gtk.Label(name="jobs", label="Checking jobs…", xalign=0,
+                               max_width_chars=40, ellipsize=Pango.EllipsizeMode.END)
+        monitor.add(self.tasks)
+        self.job_progress = Gtk.ProgressBar(no_show_all=True)
+        monitor.add(self.job_progress)
         self.source = GLib.timeout_add_seconds(1, self.tick)
         self.show_all()
+        self.tick()
         if self.get_display().__class__.__name__.startswith("X11"):
             area = self.get_display().get_monitor_at_window(self.get_window()).get_workarea()
             self.move(area.x+(area.width-self.get_size()[0])//2, area.y)
@@ -99,6 +150,9 @@ class Panel(Gtk.ApplicationWindow):
         GLib.source_remove(self.source)
 
     def key(self, _, event):
+        if event.state & Gdk.ModifierType.CONTROL_MASK and event.keyval == Gdk.KEY_k:
+            self.search()
+            return True
         if event.keyval == Gdk.KEY_Escape:
             self.toggle.set_active(False)
             return True
@@ -109,23 +163,55 @@ class Panel(Gtk.ApplicationWindow):
 
     def expand(self, button):
         opened = button.get_active()
-        button.set_label("Flow  ▴" if opened else "Flow  ▾")
+        button.set_label("▴" if opened else "▾")
         self.drawer.set_reveal_child(opened)
         if opened:
             self.refresh()
 
+    def choose(self, button, minutes):
+        if button.get_active():
+            self.minutes = minutes
+            self.heading.set_text("FOCUS")
+            self.tick()
+
     def timer(self, *_):
-        self.deadline = None if self.deadline else time.monotonic()+1500
+        now = time.monotonic()
+        if self.deadline is not None:
+            if self.deadline <= now:
+                self.tick()
+                return
+            self.paused = self.deadline - now
+            self.deadline = None
+        else:
+            self.deadline = now + (self.paused if self.paused is not None else self.minutes*60)
+            self.paused = None
+        self.tick()
+
+    def finish(self, *_):
+        self.deadline = self.paused = None
+        self.heading.set_text("FOCUS")
         self.tick()
 
     def tick(self):
         now = time.monotonic()
-        if self.deadline and now >= self.deadline:
+        if self.deadline is not None and now >= self.deadline:
             self.deadline = None
+            self.heading.set_text("SESSION COMPLETE")
             self.get_application().send_notification("focus", Gio.Notification.new("Focus session complete"))
-        text = remaining(self.deadline, now) if self.deadline else time.strftime("%H:%M")
-        self.clock.set_text(text)
-        self.focus.set_label("Stop focus" if self.deadline else "Start 25 min focus")
+        active = self.deadline is not None or self.paused is not None
+        self.presets.set_visible(not active)
+        self.progress.set_visible(active)
+        self.end.set_visible(active)
+        if active:
+            paused = self.paused is not None
+            left = self.paused if paused else self.deadline - now
+            self.clock.set_text(("Ⅱ  " if paused else "") + remaining(left, 0))
+            self.progress.set_fraction(max(0, min(1, 1-left/(self.minutes*60))))
+            self.heading.set_text(f"{self.minutes} MIN   ·   " + ("PAUSED" if paused else "FOCUS"))
+            self.focus.set_label("Resume" if paused else "Pause")
+        else:
+            self.clock.set_text(time.strftime("%H:%M"))
+            self.focus.set_label(f"Start {self.minutes} min focus")
         if self.drawer.get_reveal_child() and not self.busy and now >= getattr(self, "next_read", 0):
             self.refresh()
         return True
@@ -134,6 +220,7 @@ class Panel(Gtk.ApplicationWindow):
         if self.busy:
             return
         self.busy = True
+        self.refresh_button.set_sensitive(False)
         self.next_read = time.monotonic()+3
         Thread(target=self.read, daemon=True).start()
 
@@ -141,14 +228,20 @@ class Panel(Gtk.ApplicationWindow):
         try:
             values = snapshot()
         except (OSError, psutil.Error, ValueError, TypeError, KeyError, AttributeError):
-            values = ("System data unavailable", "Retrying…")
+            values = ("System data unavailable", "Retrying…", None)
         GLib.idle_add(self.render, *values)
 
-    def render(self, stats, tasks):
+    def render(self, stats, tasks, pct):
         self.busy = False
         if not self.closed:
+            self.refresh_button.set_sensitive(True)
+            self.job_progress.set_visible(isinstance(pct, (int, float)))
+            if self.job_progress.get_visible():
+                self.job_progress.set_fraction(max(0, min(1, pct/100)))
+                self.job_progress.set_tooltip_text(tasks.splitlines()[0])
             self.stats.set_text(stats)
             self.tasks.set_text(tasks)
+            self.tasks.set_tooltip_text(tasks)
         return False
 
 

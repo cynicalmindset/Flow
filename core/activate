@@ -27,9 +27,11 @@ if not bus.name_has_owner('org.Cinnamon'):
 shell = dbus.Interface(bus.get_object('org.Cinnamon','/org/Cinnamon'),'org.Cinnamon')
 def running():
     return uid in shell.GetRunningXletUUIDs('extension')
-if running():
+configured = any(e.lstrip('!') == uid for e in enabled)
+if configured:
+    # Cinnamon also loads an enabled extension after an earlier startup failure.
     shell.ReloadXlet(uid,'EXTENSION')
-elif not any(e.lstrip('!') == uid for e in enabled):
+else:
     save(enabled + [uid])
 for _ in range(40):
     time.sleep(.25)
@@ -37,5 +39,6 @@ for _ in range(40):
         print('Flow is active.')
         break
 else:
-    save([e for e in settings.get_strv(key) if e.lstrip('!') != uid])
+    if not configured:
+        save([e for e in settings.get_strv(key) if e.lstrip('!') != uid])
     raise SystemExit('Flow failed to load. Check Cinnamon Looking Glass logs.')
